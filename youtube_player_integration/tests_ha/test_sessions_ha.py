@@ -85,6 +85,12 @@ async def _setup(hass, addon_server):
         ids = data.get("entity_id")
         data["entity_id"] = [ids] if isinstance(ids, str) else list(ids or [])
         calls.append((call.service, data))
+        if call.service == "media_stop":
+            # Như loa thật: nhận media_stop là thôi phát (async_dung_chac kiểm state sau khi dừng, 0.28.4).
+            for eid in data["entity_id"]:
+                st = hass.states.get(eid)
+                if st is not None and st.state in ("playing", "buffering", "paused"):
+                    hass.states.async_set(eid, "idle", dict(st.attributes), context=call.context)
 
     for loa, ten in ((LOA_A, "Phòng khách"), (LOA_B, "Bếp")):
         hass.states.async_set(loa, "idle", {"friendly_name": ten, "device_class": "speaker", "supported_features": LOA_FEATURES})

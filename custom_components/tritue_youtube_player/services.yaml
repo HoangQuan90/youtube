@@ -184,8 +184,6 @@ play_queue:
 list_playlists:
   name: List saved playlists
   description: Return saved playlists from the player library (code, name, count, and optional share_code). Does not call YouTube.
-  response:
-    optional: false
   fields:
     entry_id:
       name: Config entry

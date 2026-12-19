@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.28.9 - 2026-12-19
+
+### Sửa CI «Build YouTube Player» xanh lại (Hassfest & test đầu-cuối HA)
+
+- **Sửa Hassfest (`services.yaml`)**: bỏ khoá không hợp lệ `list_playlists.response` (phản hồi của action vẫn khai ở `services.py` bằng `supports_response=SupportsResponse.ONLY`, giữ nguyên hành vi trả dữ liệu).
+- **Sửa test đầu-cuối HA (`tests_ha/test_sessions_ha.py`)**: hàm giả lập `media_player.media_stop` trong `_setup` chuyển trạng thái loa từ `playing`/`buffering`/`paused` về `idle` như loa thật để khớp cơ chế `async_dung_chac` (0.28.4 — chỉ gửi 1 lệnh `media_stop` khi loa phản hồi, giữ nguyên cơ chế gửi lại khi loa thật bỏ qua Stop).
+- Khôi phục luồng CI «Build YouTube Player» xanh để ảnh add-on được dựng lại.
+
 ## 0.28.8 - 2026-12-19
 
 ### Thêm: gửi tên bài và ảnh bìa (`extra`) sang loa phát

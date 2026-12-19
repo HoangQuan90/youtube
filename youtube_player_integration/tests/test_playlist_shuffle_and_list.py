@@ -568,7 +568,13 @@ class MetadataConsistencyTests(unittest.TestCase):
         vi = json.loads((COMPONENT_DIR / "translations" / "vi.json").read_text(encoding="utf-8"))
 
         # list_playlists response metadata & schema alignment.
-        self.assertEqual(sy["list_playlists"]["response"], {"optional": False})
+        self.assertNotIn("response", sy["list_playlists"])
+        allowed_service_keys = {"name", "description", "target", "fields", "sections"}
+        for svc_name, svc_cfg in sy.items():
+            self.assertTrue(
+                set(svc_cfg.keys()) <= allowed_service_keys,
+                f"{svc_name}: invalid Hassfest keys {sorted(set(svc_cfg.keys()) - allowed_service_keys)}",
+            )
         self.assertIn("entry_id", sy["list_playlists"]["fields"])
         self.assertFalse(sy["list_playlists"]["fields"]["entry_id"].get("required", False))
         for doc in (strings, vi):
@@ -584,9 +590,9 @@ class MetadataConsistencyTests(unittest.TestCase):
         for svc in ("play_playlist", "play_queue"):
             self.assertNotIn("default", sy[svc]["fields"]["shuffle"])
 
-        # manifest bumped to 0.28.8.
+        # manifest bumped to 0.28.9.
         manifest = json.loads((COMPONENT_DIR / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "0.28.8")
+        self.assertEqual(manifest["version"], "0.28.9")
 
 
 if __name__ == "__main__":
