@@ -3,11 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 import re
+from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, ServiceCall
+try:
+    from homeassistant.core import ServiceResponse, SupportsResponse
+except ImportError:  # môi trường test stub tối thiểu
+    ServiceResponse = dict  # type: ignore[misc, assignment]
+    class SupportsResponse:  # type: ignore[no-redef]
+        ONLY = "only"
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
@@ -19,10 +27,13 @@ from .queue_store import get_queue_store
 from .const import (
     CONF_ENTRY_ID,
     CONF_MEDIA_CONTENT_TYPE,
+    CONF_SHUFFLE,
+    CONF_SHUFFLE_PLAYLIST_DEFAULT,
     CONF_SOURCE,
     CONF_TARGET,
     CONF_VOLUME_LEVEL,
     DOMAIN,
+    SERVICE_LIST_PLAYLISTS,
     SERVICE_PLAY_ON_PLAYERS,
     SERVICE_PLAY_PLAYLIST,
     SERVICE_PLAY_QUEUE,
@@ -39,7 +50,15 @@ from .playback import (
     async_play_queue,
     normalize_target_entity_ids,
 )
-from .queue import QUEUE_KEY
+from .queue import (
+    QUEUE_KEY,
+    attach_session_shuffle,
+    build_shuffle_queue,
+    clear_session_shuffles,
+    detach_session_shuffle,
+    has_session_shuffle,
+    session_shuffle_step,
+)
 from .code_input import clean_code
 from .share_codes import async_playlist_id_from_code
 from .sessions import (
@@ -85,6 +104,7 @@ PLAY_PLAYLIST_SCHEMA = vol.Schema(
             vol.Coerce(float), vol.Range(min=0, max=1)
         ),
         vol.Optional("mode"): vol.In(CHON_MODE_HOP_LE),
+        vol.Optional(CONF_SHUFFLE): cv.boolean,
     }
 )
 PLAY_QUEUE_SCHEMA = vol.Schema(
@@ -96,8 +116,10 @@ PLAY_QUEUE_SCHEMA = vol.Schema(
             vol.Coerce(float), vol.Range(min=0, max=1)
         ),
         vol.Optional("mode"): vol.In(CHON_MODE_HOP_LE),
+        vol.Optional(CONF_SHUFFLE): cv.boolean,
     }
 )
+LIST_PLAYLISTS_SCHEMA = vol.Schema({vol.Optional(CONF_ENTRY_ID): cv.string})
 SKIP_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_ENTRY_ID): cv.string,
@@ -141,6 +163,57 @@ def _loaded_entry_or_raise(hass: HomeAssistant, entry_id: str):
     ):
         raise _validation_error("entry_unavailable")
     return entry
+
+
+def _resolve_entry_or_raise(hass: HomeAssistant, entry_id: str | None):
+    cleaned = str(entry_id or "").strip()
+    if cleaned:
+        return _loaded_entry_or_raise(hass, cleaned)
+    loaded = [
+        entry
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.state is ConfigEntryState.LOADED
+    ]
+    if len(loaded) == 1:
+        return loaded[0]
+    if len(loaded) > 1:
+        raise _validation_error("entry_id_required")
+    raise _validation_error("entry_unavailable")
+
+
+def format_playlist_summaries(playlists: Any) -> list[dict[str, Any]]:
+    """Summarize saved playlists without contacting YouTube."""
+    summaries: list[dict[str, Any]] = []
+    if not isinstance(playlists, list):
+        return summaries
+    for entry in playlists:
+        if not isinstance(entry, dict):
+            continue
+        pid = str(entry.get("id") or "").strip()
+        if not pid:
+            continue
+        items = entry.get("items")
+        if isinstance(items, list):
+            count = len(items)
+        else:
+            raw_count = entry.get("count")
+            if isinstance(raw_count, bool):
+                count = 0
+            else:
+                try:
+                    count = max(0, int(raw_count or 0))
+                except (TypeError, ValueError):
+                    count = 0
+        summary: dict[str, Any] = {
+            "code": pid,
+            "name": str(entry.get("name") or ""),
+            "count": count,
+        }
+        share = str(entry.get("share_code") or "").strip()
+        if share:
+            summary["share_code"] = share
+        summaries.append(summary)
+    return summaries
 
 
 def _virtual_players(hass: HomeAssistant, entry) -> set[str]:
@@ -276,7 +349,7 @@ async def _async_handle_play_on_players(
         # the speakers already in the session keep playing undisturbed.
         session = find_session(entry.runtime_data.data, session_id)
         join = list((session or {}).get("output_entity_ids") or [])
-    await async_dispatch(
+    result = await async_dispatch(
         hass,
         entry,
         source=call.data[CONF_SOURCE],
@@ -289,6 +362,8 @@ async def _async_handle_play_on_players(
         playlist_id=call.data.get(CONF_PLAYLIST_ID) or None,
         mode=call.data.get("mode"),
     )
+    if join is None and isinstance(result, dict) and result.get("session_id"):
+        detach_session_shuffle(result["session_id"])
 
 
 async def _async_handle_play_playlist(hass: HomeAssistant, call: ServiceCall) -> None:
@@ -337,10 +412,25 @@ async def _async_handle_play_playlist(hass: HomeAssistant, call: ServiceCall) ->
         items = found.get("items") or []
         if not items:
             raise _validation_error("playlist_empty")
-        first = items[0]
+        if CONF_SHUFFLE in call.data and call.data[CONF_SHUFFLE] is not None:
+            shuffle = bool(call.data[CONF_SHUFFLE])
+        else:
+            options = getattr(entry, "options", None)
+            shuffle = (
+                bool(options.get(CONF_SHUFFLE_PLAYLIST_DEFAULT, False))
+                if isinstance(options, Mapping)
+                else False
+            )
+        if shuffle:
+            try:
+                shuffle_queue, first = build_shuffle_queue(items)
+            except ValueError as err:
+                raise _validation_error("playlist_empty") from err
+        else:
+            shuffle_queue, first = None, items[0]
         target = item_target(first)
         source = str(first.get("source") or "youtube")
-        await async_dispatch(
+        result = await async_dispatch(
             hass,
             entry,
             source=source,
@@ -350,6 +440,12 @@ async def _async_handle_play_playlist(hass: HomeAssistant, call: ServiceCall) ->
             playlist_id=playlist_id,
             mode=call.data.get("mode"),
         )
+        if isinstance(result, dict) and (sid := result.get("session_id")):
+            detach_session_queue(sid)
+            if shuffle_queue is not None:
+                attach_session_shuffle(sid, shuffle_queue)
+            else:
+                detach_session_shuffle(sid)
         return
 
     # 2. Link / id playlist YouTube: phải nhập vào kho trước (thẻ làm được, action thì không tạo bản trùng).
@@ -357,6 +453,19 @@ async def _async_handle_play_playlist(hass: HomeAssistant, call: ServiceCall) ->
         raise _validation_error("youtube_playlist_not_imported")
 
     raise _validation_error("invalid_playlist_code")
+
+
+async def _async_handle_list_playlists(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Return saved playlists from the player library without calling YouTube."""
+    entry = _resolve_entry_or_raise(hass, call.data.get(CONF_ENTRY_ID))
+    try:
+        data = await entry.runtime_data.client.async_playlists()
+    except YouTubePlayerApiError as err:
+        raise _validation_error("communication_error") from err
+    playlists = data.get("playlists") if isinstance(data, dict) else []
+    return {"playlists": format_playlist_summaries(playlists)}
 
 
 async def _async_handle_play_queue(hass: HomeAssistant, call: ServiceCall) -> None:
@@ -379,6 +488,7 @@ async def _async_handle_play_queue(hass: HomeAssistant, call: ServiceCall) -> No
             entity_ids=call.data[ATTR_ENTITY_ID],
             volume_level=call.data.get(CONF_VOLUME_LEVEL),
             mode=call.data.get("mode"),
+            shuffle=call.data.get(CONF_SHUFFLE),
             dispatch_fn=async_dispatch,
         )
     except ValueError as err:
@@ -408,6 +518,13 @@ async def async_skip(
         session = find_session(entry.runtime_data.data, session_id)
         if session is None:
             raise _validation_error("session_not_found")
+        if has_session_shuffle(session):
+            item = session_shuffle_step(session, step)
+            if item is None:
+                raise _validation_error("queue_end")
+            return await _async_play_session_item(
+                hass, entry, session, item, giu_phien_khi_loi=giu_phien_khi_loi
+            )
         found = queue_item(session, step)
         if found is None:
             raise _validation_error("queue_end")
@@ -485,7 +602,12 @@ async def async_stop_session(hass: HomeAssistant, entry, session_id: str | None)
         if not da_dung:
             raise _validation_error("playback_error") from error
         LOGGER.warning("Stop: đã dừng %s nhưng máy phát không nhận lệnh dừng: %s", ", ".join(da_dung), error)
-    detach_session_queue((session or {}).get("session_id") or session_id)
+    sid = (session or {}).get("session_id") or session_id
+    detach_session_queue(sid)
+    if sid:
+        detach_session_shuffle(sid)
+    elif session is None and not session_id:
+        clear_session_shuffles()
     await entry.runtime_data.async_refresh()
 
 
@@ -529,6 +651,9 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def handle_play_queue(call: ServiceCall) -> None:
         await _async_handle_play_queue(hass, call)
 
+    async def handle_list_playlists(call: ServiceCall) -> ServiceResponse:
+        return await _async_handle_list_playlists(hass, call)
+
     async def handle_skip(call: ServiceCall) -> None:
         entry = _loaded_entry_or_raise(hass, call.data[CONF_ENTRY_ID])
         await async_skip(hass, entry, call.data.get(CONF_SESSION_ID), call.data[CONF_STEP])
@@ -558,6 +683,13 @@ def async_register_services(hass: HomeAssistant) -> None:
         SERVICE_PLAY_QUEUE,
         handle_play_queue,
         schema=PLAY_QUEUE_SCHEMA,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_LIST_PLAYLISTS,
+        handle_list_playlists,
+        schema=LIST_PLAYLISTS_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(DOMAIN, SERVICE_SKIP, handle_skip, schema=SKIP_SCHEMA)
     hass.services.async_register(

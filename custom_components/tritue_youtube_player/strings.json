@@ -47,7 +47,11 @@
         "title": "Playback output",
         "description": "Choose the physical media_player that will receive songs selected from this integration. Google Cast entities use the official YouTube Cast app.",
         "data": {
-          "target_entity_id": "Default speaker or display"
+          "target_entity_id": "Default speaker or display",
+          "shuffle_playlist_default": "Shuffle playlists by default"
+        },
+        "data_description": {
+          "shuffle_playlist_default": "When play_playlist is called without shuffle, start from a random song and play remaining songs randomly without repeating until finished."
         }
       }
     }
@@ -76,6 +80,9 @@
     },
     "entry_unavailable": {
       "message": "The selected TriTue player server is not loaded."
+    },
+    "entry_id_required": {
+      "message": "Multiple TriTue player servers are loaded. Specify entry_id."
     },
     "invalid_target_entities": {
       "message": "Select between 1 and 16 physical media players."
@@ -196,6 +203,10 @@
         "mode": {
           "name": "Playback mode",
           "description": "Choose audio stream or video stream (YouTube only)."
+        },
+        "shuffle": {
+          "name": "Shuffle",
+          "description": "Start from a random song and play the remaining songs randomly without repeating until finished. When omitted, uses the integration option default."
         }
       }
     },
@@ -222,6 +233,20 @@
         "mode": {
           "name": "Playback mode",
           "description": "Choose audio stream or video stream (YouTube only)."
+        },
+        "shuffle": {
+          "name": "Shuffle",
+          "description": "Start from a random song and play the remaining songs randomly without repeating until finished."
+        }
+      }
+    },
+    "list_playlists": {
+      "name": "List saved playlists",
+      "description": "Return saved playlists from the player library (code, name, count, and optional share_code). Does not call YouTube.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Config entry ID of the TriTue player server (optional when only one server is loaded)."
         }
       }
     },

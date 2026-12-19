@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.28.7 - 2026-12-19
+
+### Thêm: phát playlist/hàng đợi ngẫu nhiên (`shuffle`) và action `list_playlists`
+
+- **Phát ngẫu nhiên (`shuffle`)**: thêm tham số tuỳ chọn `shuffle` (boolean, không đặt default ở schema để tôn trọng tuỳ chọn mặc định) cho `play_playlist` và `play_queue`. Khi `shuffle: true`, bài ĐẦU TIÊN cũng chọn ngẫu nhiên và các bài sau chạy theo thứ tự `shuffle` của `queue.py` (`pick_next`/`pick_prev`) không lặp tới khi hết; `shuffle: false` giữ nguyên thứ tự gốc.
+- **Tuỳ chọn mặc định**: thêm `Phát playlist ngẫu nhiên mặc định` (`shuffle_playlist_default`) trong Options Flow của tích hợp (giữ nguyên các tuỳ chọn khác như `dong_bo_adjust_ms` khi lưu).
+- **Thẻ Lovelace**: thêm nút công tắc **Ngẫu nhiên** (`mdi:shuffle-variant`, lưu trạng thái trên trình duyệt) trong mục Playlist; bật khi phát ra loa gọi `play_playlist` kèm `shuffle: true`, bật khi nghe trên máy tự trộn thứ tự bài trước khi phát.
+- **Action `list_playlists` (`SupportsResponse.ONLY`)**: trả `{playlists: [{code, name, count, share_code?}]}` từ thư viện playlist sẵn có (không gọi YouTube), `code` dùng được ngay cho `play_playlist.playlist_code`; `entry_id` tuỳ chọn khi chỉ có một server đang nạp.
+- **Tài liệu**: bổ sung ví dụ YAML `play_playlist` với `shuffle: true`, `list_playlists` với `response_variable`, và hướng dẫn ESP32/ESPHome trong `README.md`, `docs/CHI-TIET.md`, `youtube_player_integration/README.md`.
+
 ## 0.28.6 - 2026-10-28
 
 ### Sửa: bấm Tạm dừng (nút tam giác) rồi TTS / Assist, xong TTS nó nhảy sang bài kế

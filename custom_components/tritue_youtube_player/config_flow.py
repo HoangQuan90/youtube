@@ -18,6 +18,7 @@ from homeassistant.const import CONF_TOKEN, CONF_URL
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     TextSelector,
@@ -34,6 +35,7 @@ from .api import (
 )
 from .const import (
     API_VERSION,
+    CONF_SHUFFLE_PLAYLIST_DEFAULT,
     CONF_TARGET_ENTITY_ID,
     DEFAULT_ADDON_URL,
     DOMAIN,
@@ -234,13 +236,20 @@ class YouTubePlayerOptionsFlow(OptionsFlowWithReload):
     ) -> ConfigFlowResult:
         """Select or clear the default playback target."""
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            managed_keys = {CONF_TARGET_ENTITY_ID, CONF_SHUFFLE_PLAYLIST_DEFAULT}
+            new_options = {
+                k: v for k, v in (self.config_entry.options or {}).items()
+                if k not in managed_keys
+            }
+            new_options.update(user_input)
+            return self.async_create_entry(data=new_options)
 
         schema = vol.Schema(
             {
                 vol.Optional(CONF_TARGET_ENTITY_ID): EntitySelector(
                     EntitySelectorConfig(domain="media_player")
-                )
+                ),
+                vol.Optional(CONF_SHUFFLE_PLAYLIST_DEFAULT, default=False): BooleanSelector(),
             }
         )
         return self.async_show_form(

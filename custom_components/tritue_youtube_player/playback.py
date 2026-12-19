@@ -283,11 +283,12 @@ async def async_play_queue(
     *,
     volume_level: float | None = None,
     mode: str | None = None,
+    shuffle: bool | None = None,
     dispatch_fn: Any = None,
 ) -> dict[str, Any]:
     """Shared implementation to play a queue, select the track, and bind session to queue."""
     from .code_input import clean_code
-    from .queue import QUEUE_KEY
+    from .queue import ORDERS, QUEUE_KEY, detach_session_shuffle, pick_next
     from .queue_store import get_queue_store
     from .sessions import attach_session_queue, item_target
 
@@ -301,10 +302,15 @@ async def async_play_queue(
     if not items:
         raise ValueError("queue_empty")
 
-    current_uid = queue.get("current")
-    item = next((it for it in items if it.get("uid") == current_uid), None)
-    if item is None:
-        item = items[0]
+    if shuffle is True:
+        item = pick_next({**queue, "order": ORDERS[1], "current": None, "played": []})
+        if item is None:
+            item = items[0]
+    else:
+        current_uid = queue.get("current")
+        item = next((it for it in items if it.get("uid") == current_uid), None)
+        if item is None:
+            item = items[0]
 
     if dispatch_fn is None:
         from .services import async_dispatch
@@ -322,13 +328,20 @@ async def async_play_queue(
         mode=mode,
     )
 
-    await store.async_change({
+    change: dict[str, Any] = {
         "key": code,
         "action": "select",
         "uid": item["uid"],
-    })
+    }
+    if shuffle is True:
+        change["order"] = ORDERS[1]
+        change["reset_played"] = True
+    elif shuffle is False:
+        change["order"] = ORDERS[0]
+    await store.async_change(change)
 
     if isinstance(result, dict) and result.get("session_id"):
+        detach_session_shuffle(result["session_id"])
         attach_session_queue(result["session_id"], code)
 
     return result

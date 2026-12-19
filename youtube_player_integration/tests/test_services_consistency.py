@@ -23,6 +23,7 @@ SCHEMA_BY_ACTION = {
     "stop_session": services_mod.STOP_SESSION_SCHEMA,
     "remove_players": services_mod.REMOVE_PLAYERS_SCHEMA,
     "set_sync_adjust": services_mod.SET_SYNC_ADJUST_SCHEMA,
+    "list_playlists": services_mod.LIST_PLAYLISTS_SCHEMA,
 }
 
 
@@ -100,6 +101,41 @@ class ServiceConsistencyTests(unittest.TestCase):
             }
         )
         self.assertNotIn("mode", data)
+
+    def test_shuffle_khong_default(self):
+        """schema/yaml `shuffle` KHÔNG có default để tuỳ chọn mặc định của tích hợp có hiệu lực."""
+        for action in ("play_playlist", "play_queue"):
+            with self.subTest(action=action):
+                schema = SCHEMA_BY_ACTION[action]
+                yaml_fields = self.services_yaml[action]["fields"]
+                for marker in schema.schema:
+                    name = marker.key if hasattr(marker, "key") else str(marker)
+                    if name == "shuffle":
+                        self.assertIs(
+                            vol.UNDEFINED,
+                            marker.default,
+                            f"{action}: schema shuffle có default",
+                        )
+                        self.assertNotIn(
+                            "default",
+                            yaml_fields["shuffle"],
+                            f"{action}: services.yaml shuffle có default",
+                        )
+        data_pl = services_mod.PLAY_PLAYLIST_SCHEMA(
+            {
+                "entry_id": "e1",
+                "playlist_code": "abcd1234efgh",
+                "entity_id": ["media_player.a"],
+            }
+        )
+        self.assertNotIn("shuffle", data_pl)
+        data_q = services_mod.PLAY_QUEUE_SCHEMA(
+            {
+                "entry_id": "e1",
+                "entity_id": ["media_player.a"],
+            }
+        )
+        self.assertNotIn("shuffle", data_q)
 
     def test_n5_source_selector_bao_gom_moi_gia_tri_schema(self):
         """N5: selector options của source phải bao gồm mọi giá trị schema chấp nhận."""

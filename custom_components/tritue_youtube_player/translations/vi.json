@@ -47,7 +47,11 @@
         "title": "Thiết bị phát",
         "description": "Chọn media_player vật lý nhận bài hát từ integration này. Entity Google Cast sẽ dùng ứng dụng YouTube Cast chính thức.",
         "data": {
-          "target_entity_id": "Loa hoặc màn hình mặc định"
+          "target_entity_id": "Loa hoặc màn hình mặc định",
+          "shuffle_playlist_default": "Phát ngẫu nhiên playlist mặc định"
+        },
+        "data_description": {
+          "shuffle_playlist_default": "Khi gọi play_playlist mà không truyền shuffle, bắt đầu từ một bài ngẫu nhiên và phát các bài còn lại ngẫu nhiên không lặp lại cho đến hết."
         }
       }
     }
@@ -76,6 +80,9 @@
     },
     "entry_unavailable": {
       "message": "Máy chủ TriTue đã chọn chưa được tải."
+    },
+    "entry_id_required": {
+      "message": "Có nhiều máy chủ TriTue đang hoạt động. Hãy chỉ định entry_id."
     },
     "invalid_target_entities": {
       "message": "Hãy chọn từ 1 đến 16 media player vật lý."
@@ -196,6 +203,10 @@
         "mode": {
           "name": "Loại phát",
           "description": "Chọn luồng âm thanh (audio) hoặc hình ảnh (video, chỉ nguồn YouTube)."
+        },
+        "shuffle": {
+          "name": "Phát ngẫu nhiên",
+          "description": "Bắt đầu từ một bài ngẫu nhiên và phát các bài còn lại ngẫu nhiên không lặp lại cho đến hết. Khi bỏ trống sẽ dùng tuỳ chọn mặc định của integration."
         }
       }
     },
@@ -222,6 +233,20 @@
         "mode": {
           "name": "Loại phát",
           "description": "Chọn luồng âm thanh (audio) hoặc hình ảnh (video, chỉ nguồn YouTube)."
+        },
+        "shuffle": {
+          "name": "Phát ngẫu nhiên",
+          "description": "Bắt đầu từ một bài ngẫu nhiên và phát các bài còn lại ngẫu nhiên không lặp lại cho đến hết."
+        }
+      }
+    },
+    "list_playlists": {
+      "name": "Liệt kê playlist đã lưu",
+      "description": "Trả về các playlist đã lưu trong kho của player (code, name, count và share_code nếu có). Không gọi YouTube.",
+      "fields": {
+        "entry_id": {
+          "name": "Máy chủ",
+          "description": "Config entry của máy chủ TriTue (tuỳ chọn khi chỉ có một máy chủ đang hoạt động)."
         }
       }
     },

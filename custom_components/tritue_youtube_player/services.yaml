@@ -123,6 +123,12 @@ play_playlist:
           options:
             - audio
             - video
+    shuffle:
+      name: Shuffle
+      description: Start from a random song and play the remaining songs randomly without repeating until finished. When omitted in play_playlist, uses the integration option default.
+      required: false
+      selector:
+        boolean:
 play_queue:
   name: Play queue by code
   description: Play a saved queue by key code directly on media players.
@@ -169,6 +175,25 @@ play_queue:
           options:
             - audio
             - video
+    shuffle:
+      name: Shuffle
+      description: Start from a random song and play the remaining songs randomly without repeating until finished.
+      required: false
+      selector:
+        boolean:
+list_playlists:
+  name: List saved playlists
+  description: Return saved playlists from the player library (code, name, count, and optional share_code). Does not call YouTube.
+  response:
+    optional: false
+  fields:
+    entry_id:
+      name: Config entry
+      description: Config entry ID of the TriTue player server (optional when only one server is loaded).
+      required: false
+      selector:
+        config_entry:
+          integration: tritue_youtube_player
 skip:
   fields:
     entry_id:

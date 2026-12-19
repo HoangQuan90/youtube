@@ -85,6 +85,19 @@ function cardCopyQueueText(key) {
 }
 /* === END CARD-COPY-HELPERS === */
 
+/* === BEGIN CARD-SHUFFLE-HELPERS === */
+function cardShuffleItems(items, rng = Math.random) {
+  const list = Array.isArray(items) ? items.slice() : [];
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = list[i];
+    list[i] = list[j];
+    list[j] = tmp;
+  }
+  return list;
+}
+/* === END CARD-SHUFFLE-HELPERS === */
+
 /* === BEGIN CARD-PLAYLIST-NAME-HELPERS === */
 /* Tạo playlist theo TÊN: máy phát cho phép trùng tên nên gõ lại tên đã có là đẻ thêm một playlist giống hệt (báo cáo chủ máy 20/10/2026).
    Hàm thuần, test bởi youtube_player_integration/tests/test-card-playlist-name.js. */
@@ -1334,6 +1347,10 @@ class TriTueYouTubePlayerCard extends HTMLElement {
     this._queueXoaHet = false;
     this._playlists = null;
     this._openPlaylist = "";
+    this._playlistShuffle = false;
+    try {
+      this._playlistShuffle = localStorage.getItem("tritue_youtube_playlist_shuffle") === "1";
+    } catch (_error) { /* không có kho lưu trữ */ }
     this._playlistsRequested = false;
     this._addMenuFor = null;
     // Bảng chọn mục để ghim bài, khai cạnh «_addMenuFor» vì hai bảng cùng một lối.
@@ -2461,6 +2478,26 @@ class TriTueYouTubePlayerCard extends HTMLElement {
         .add-menu .add-to span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .add-menu form, .playlist-panel form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
         .playlist-panel { display: grid; gap: 8px; margin-top: 10px; }
+        .playlist-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        .playlist-shuffle-toggle {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 5px 12px;
+          border: 1px solid rgba(var(--ad-c1,0,204,204),0.35);
+          border-radius: 999px;
+          background: transparent;
+          color: inherit;
+          font-size: .78rem;
+          cursor: pointer;
+          --mdc-icon-size: 16px;
+        }
+        .playlist-shuffle-toggle[aria-pressed="true"] {
+          background: rgba(var(--ad-c1,0,204,204),0.3);
+          border-color: var(--primary-color, rgba(var(--ad-c1,0,204,204),0.75));
+          color: var(--ad-accent,#00ffcc);
+          font-weight: 700;
+        }
         .playlist-panel input, .add-menu input {
           min-width: 0;
           border: 1px solid var(--divider-color);
@@ -2869,7 +2906,7 @@ class TriTueYouTubePlayerCard extends HTMLElement {
           scrollbar-width: thin;
           scrollbar-color: rgba(var(--ad-c1,0,204,204),0.5) transparent;
         }
-        .yt-zone-playlist .playlist-panel { flex: 1 1 auto; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
+        .yt-zone-playlist .playlist-panel { flex: 1 1 auto; min-height: 0; grid-template-rows: auto auto minmax(0, 1fr); }
         .yt-zone-playlist .results::-webkit-scrollbar,
         .yt-zone-playlist .playlist-list::-webkit-scrollbar { width: 6px; }
         .yt-zone-playlist .results::-webkit-scrollbar-track,
@@ -3472,6 +3509,12 @@ class TriTueYouTubePlayerCard extends HTMLElement {
                   <input type="text" class="playlist-input" maxlength="300000" autocomplete="off" aria-label="Link playlist, mã chia sẻ hoặc tên playlist mới" placeholder="Dán link playlist YouTube, album Zing, mã chia sẻ — hoặc gõ tên để tạo mới" />
                   <button class="primary playlist-submit" type="submit">Lưu</button>
                 </form>
+                <div class="playlist-controls">
+                  <button class="playlist-shuffle-toggle" type="button" aria-pressed="false" title="Phát playlist theo thứ tự ngẫu nhiên (không lặp tới khi hết)">
+                    <ha-icon icon="mdi:shuffle-variant"></ha-icon>
+                    <span>Ngẫu nhiên</span>
+                  </button>
+                </div>
                 <div class="playlist-list"></div>
               </div>
               <p class="status" role="status" aria-live="polite"></p>
@@ -3615,6 +3658,18 @@ class TriTueYouTubePlayerCard extends HTMLElement {
         return `Đã tạo “${payload.playlist.name}”. Bấm + ở kết quả tìm để thêm bài.`;
       });
     });
+    const shuffleToggle = this.shadowRoot.querySelector(".playlist-shuffle-toggle");
+    if (shuffleToggle) {
+      shuffleToggle.addEventListener("click", () => {
+        this._playlistShuffle = !this._playlistShuffle;
+        try {
+          localStorage.setItem("tritue_youtube_playlist_shuffle", this._playlistShuffle ? "1" : "0");
+        } catch (_error) { /* kho đầy hoặc bị chặn */ }
+        this._syncPlaylistShuffleButton();
+        this._renderPlaylists();
+      });
+    }
+    this._syncPlaylistShuffleButton();
     this.shadowRoot.querySelector(".previous").addEventListener("click", () => this._skip(-1));
     this.shadowRoot.querySelector(".play-pause").addEventListener("click", () => this._togglePlay());
     /* Bấm đĩa CHỈ dừng hoặc cho quay lại CÁI ĐĨA — không đụng tới nhạc.
@@ -8634,6 +8689,42 @@ class TriTueYouTubePlayerCard extends HTMLElement {
     this.shadowRoot.querySelector(".playlist-submit").textContent = link ? "Lưu cả playlist" : "Tạo";
   }
 
+  _syncPlaylistShuffleButton() {
+    const btn = this.shadowRoot?.querySelector(".playlist-shuffle-toggle");
+    if (!btn) return;
+    btn.setAttribute("aria-pressed", this._playlistShuffle ? "true" : "false");
+  }
+
+  async _playPlaylistShuffled(playlist, button) {
+    const entryId = this._entryId();
+    if (!entryId) {
+      this._setStatus("Không tìm thấy config entry của integration.", true);
+      return;
+    }
+    const entityIds = Array.from(this._selectedPlayers);
+    if (!entityIds.length) {
+      this._setStatus("Chưa chọn thiết bị để phát playlist.", true);
+      return;
+    }
+    button.disabled = true;
+    this._setStatus(`Đang phát ngẫu nhiên “${playlist.name}”…`);
+    try {
+      await this._hass.callService("tritue_youtube_player", "play_playlist", {
+        entry_id: entryId,
+        playlist_code: playlist.id,
+        entity_id: entityIds,
+        shuffle: true,
+      });
+      if (deviceAudio.item) deviceAudio.stop();
+      if (this._video.open) this._closeVideo();
+      this._setStatus(`Đã gửi playlist ngẫu nhiên “${playlist.name}” tới ${entityIds.length} thiết bị.`);
+    } catch (error) {
+      this._setStatus(error?.message || "Không thể phát playlist ngẫu nhiên.", true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   _playlistError(error) {
     const code = String(error?.body?.error || error?.error || error?.message || "");
     return PLAYLIST_ERRORS[code] || code || "Không thực hiện được lệnh playlist.";
@@ -8901,12 +8992,25 @@ class TriTueYouTubePlayerCard extends HTMLElement {
       play.type = "button";
       play.className = "play-result listen";
       play.disabled = !playlist.items.length;
-      play.title = speakers ? `Phát cả “${playlist.name}” ra loa đã chọn` : `Nghe cả “${playlist.name}” trên máy này`;
+      play.title = this._playlistShuffle
+        ? (speakers ? `Phát ngẫu nhiên “${playlist.name}” ra loa đã chọn` : `Nghe ngẫu nhiên “${playlist.name}” trên máy này`)
+        : (speakers ? `Phát cả “${playlist.name}” ra loa đã chọn` : `Nghe cả “${playlist.name}” trên máy này`);
       play.setAttribute("aria-label", play.title);
       const playIcon = document.createElement("ha-icon");
       playIcon.setAttribute("icon", speakers ? "mdi:play" : "mdi:headphones");
       play.append(playIcon);
-      play.addEventListener("click", () => this._playResult(playlist.items[0], play, 0, false, playlist));
+      play.addEventListener("click", () => {
+        if (!this._playlistShuffle) {
+          this._playResult(playlist.items[0], play, 0, false, playlist);
+          return;
+        }
+        if (!this._selectedPlayers.size) {
+          const shuffled = cardShuffleItems(playlist.items);
+          if (shuffled.length) this._playResult(shuffled[0], play, 0, false, { ...playlist, items: shuffled });
+          return;
+        }
+        this._playPlaylistShuffled(playlist, play);
+      });
       tools.append(
         play,
         iconButton("mdi:content-copy", `Chia sẻ “${playlist.name}” cho nhà khác (mã TTPL1, chép để gửi đi)`, (button) => this._sharePlaylist(playlist, button)),

@@ -32,6 +32,7 @@ class ServicesStructuralAndHandlerTests(unittest.IsolatedAsyncioTestCase):
             "skip": services_mod.SKIP_SCHEMA,
             "stop_session": services_mod.STOP_SESSION_SCHEMA,
             "remove_players": services_mod.REMOVE_PLAYERS_SCHEMA,
+            "list_playlists": services_mod.LIST_PLAYLISTS_SCHEMA,
         }
         for service_name, schema in schema_map.items():
             self.assertIn(service_name, self.services_yaml, f"Missing {service_name} in services.yaml")

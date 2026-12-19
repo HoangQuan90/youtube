@@ -6,7 +6,7 @@ Tìm và phát **YouTube, Zing MP3, video Facebook và link audio trực tiếp*
 (Google Cast, Android TV, tivi webOS, DLNA, ESPHome, mọi `media_player` có `play_media`), hoặc nghe/xem ngay trên điện
 thoại, máy tính. Điều khiển từ **một thẻ Lovelace**. Không cần license key.
 
-Bản hiện tại: tích hợp **0.28.6** · máy phát (add-on) **0.9.9** · chạy trên `amd64` và `aarch64`.
+Bản hiện tại: tích hợp **0.28.7** · máy phát (add-on) **0.9.9** · chạy trên `amd64` và `aarch64`.
 
 ## Ưu điểm và nhược điểm
 
@@ -16,7 +16,7 @@ Bản hiện tại: tích hợp **0.28.6** · máy phát (add-on) **0.9.9** · c
 - Một thẻ cho nhiều nguồn (YouTube, Zing, Facebook, link audio) và **nhiều loa cùng lúc**, khác loại cũng được; âm lượng riêng từng loa.
 - Loa tải nhạc thẳng từ máy phát: đóng dashboard hay tắt điện thoại vẫn phát, Home Assistant tự chuyển bài.
 - Playlist và hàng đợi dùng chung cả nhà, chia sẻ bằng mã; có từ khoá nhanh và video ghim.
-- Điều khiển bằng giọng nói (Assist) và bằng 6 action trong automation.
+- Điều khiển bằng giọng nói (Assist) và bằng 7 action trong automation.
 - Nhiều loa tự khớp vị trí phát: loa vào sau không phát từ đầu, kiểm trôi mỗi 90 giây.
 - Thẻ tự đăng ký vào Lovelace, có trình sửa bằng giao diện.
 
@@ -112,11 +112,35 @@ Mở thẻ, tìm một bài, tích một loa, bấm **nghe**. Không ra tiếng 
 | Action | Làm gì |
 |---|---|
 | `play_on_players` | Phát một bài (mã hoặc link) ra các loa |
-| `play_playlist` | Phát playlist trong kho theo mã 12 ký tự |
-| `play_queue` | Phát hàng đợi chung ra các loa |
+| `play_playlist` | Phát playlist trong kho theo mã 12 ký tự; tuỳ chọn `shuffle: true` (chọn ngẫu nhiên cả bài đầu, không lặp tới khi hết) |
+| `play_queue` | Phát hàng đợi chung ra các loa; tuỳ chọn `shuffle: true` |
+| `list_playlists` | Trả danh sách playlist đã lưu trong kho (`code`, `name`, `count`, `share_code?`), không gọi YouTube |
 | `skip` | Sang bài kế hoặc lùi bài |
 | `stop_session` | Dừng hẳn phiên phát |
 | `remove_players` | Rút một số loa khỏi phiên, loa còn lại tiếp tục |
+
+### Ví dụ YAML nhanh
+
+**Phát playlist ngẫu nhiên (`shuffle: true`):**
+
+```yaml
+action: tritue_youtube_player.play_playlist
+data:
+  entry_id: 01J00000000000000000000000
+  playlist_code: abcd1234efgh
+  entity_id:
+    - media_player.loa_phong_khach
+  shuffle: true
+```
+
+**Lấy danh sách playlist đã lưu (`list_playlists`):**
+
+```yaml
+action: tritue_youtube_player.list_playlists
+response_variable: ket_qua   # trả {playlists: [{code, name, count, share_code?}]}
+```
+
+**Tích hợp ESP32 / ESPHome:** dùng HA script gọi `list_playlists` để nạp danh sách vào `input_select`, và gọi `tritue_youtube_player.play_playlist` qua `homeassistant.action` — xem hướng dẫn đầy đủ tại [docs/CHI-TIET.md — mục 3.8](docs/CHI-TIET.md#38-tự-động-hoá-và-actions).
 
 ## Tài liệu thêm
 

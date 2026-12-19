@@ -165,6 +165,7 @@ data:
 | `entity_id` | Có | một hoặc nhiều `media_player` |
 | `volume_level` | Không | 0–1 |
 | `mode` | Không | như `play_on_players` |
+| `shuffle` | Không | boolean (`true`/`false`); bỏ trống thì dùng tuỳ chọn tích hợp **Phát playlist ngẫu nhiên mặc định** (mặc định `false`). Khi `true`, bài đầu cũng chọn ngẫu nhiên và không lặp tới khi hết |
 
 ```yaml
 action: tritue_youtube_player.play_playlist
@@ -174,6 +175,7 @@ data:
   entity_id:
     - media_player.phong_bep
   mode: audio
+  shuffle: true
 ```
 
 ### 3. play_queue — phát hàng đợi đã lưu
@@ -185,6 +187,7 @@ data:
 | `entity_id` | Có | một hoặc nhiều `media_player` — loa PHÁT, chọn riêng, không ảnh hưởng hàng đợi |
 | `volume_level` | Không | 0–1 |
 | `mode` | Không | như `play_on_players` |
+| `shuffle` | Không | boolean (`true`/`false`); bỏ trống thì dùng tuỳ chọn tích hợp **Phát playlist ngẫu nhiên mặc định** (mặc định `false`). Khi `true`, bài đầu cũng chọn ngẫu nhiên và không lặp tới khi hết |
 
 **Giới hạn:** nhiều loa phát cùng lúc từ hàng đợi chung dùng chung MỘT con trỏ «bài hiện tại/đã phát» —
 hai phiên chuyển bài độc lập trên hai loa sẽ làm nhau nhảy bài. Muốn hai loa phát hai danh sách khác
@@ -241,6 +244,38 @@ data:
   entry_id: 01J00000000000000000000000
   entity_id:
     - media_player.loa_cu
+```
+
+### 7. list_playlists — liệt kê playlist đã lưu (`SupportsResponse.ONLY`)
+
+Đọc danh sách playlist sẵn có trong thư viện của server mà không gọi YouTube. Trường `code` dùng được ngay cho `play_playlist.playlist_code`.
+
+| Tham số | Bắt buộc | Mô tả |
+|---|---|---|
+| `entry_id` | Không | ID bản cài integration (tuỳ chọn khi chỉ có 1 server đang nạp) |
+
+Cấu trúc trả về:
+
+```json
+{
+  "playlists": [
+    {
+      "code": "abcd1234efgh",
+      "name": "Nhạc buổi sáng",
+      "count": 24,
+      "share_code": "TTPL1...."
+    }
+  ]
+}
+```
+
+(`share_code` chỉ có khi playlist có mã chia sẻ.)
+
+```yaml
+action: tritue_youtube_player.list_playlists
+data:
+  entry_id: 01J00000000000000000000000   # tuỳ chọn nếu chỉ có 1 server
+response_variable: ket_qua
 ```
 
 ## Assist — trợ lý giọng nói (9 công cụ)

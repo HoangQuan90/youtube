@@ -307,10 +307,107 @@ def apply_queue_change(
         item = next((entry for entry in queue["items"] if entry["uid"] == uid), None)
         if item is None:
             raise ValueError("item_not_found")
-        return _with_queue(document, key, _select(queue, uid)), item
+        target_queue = dict(queue)
+        if "order" in payload:
+            if payload["order"] not in ORDERS:
+                raise ValueError("invalid_order")
+            target_queue["order"] = payload["order"]
+        if payload.get("reset_played"):
+            updated = {**target_queue, "current": uid, "played": [uid]}
+        else:
+            updated = _select(target_queue, uid)
+        return _with_queue(document, key, updated), item
     if action == "next":
         return advance_queue(document, key)
     if action == "prev":
         moi, item = pick_prev(queue)
         return (_with_queue(document, key, moi), item) if item else (document, None)
     raise ValueError("invalid_action")
+
+
+MAX_SESSION_SHUFFLES = 64
+_SESSION_SHUFFLES: dict[str, dict[str, Any]] = {}
+
+
+def build_shuffle_queue(
+    items: Any, rng: random.Random | None = None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Build a shuffled session queue from playlist items without mutating inputs."""
+    tagged = [
+        {**entry, "uid": f"{idx:08x}"}
+        for idx, entry in enumerate(
+            entry for entry in (items or []) if isinstance(entry, dict)
+        )
+    ]
+    if not tagged:
+        raise ValueError("playlist_empty")
+    queue = {**empty_queue(), "items": tagged, "order": ORDERS[1]}
+    first = pick_next(queue, rng)
+    if first is None:
+        raise ValueError("playlist_empty")
+    return _select(queue, first["uid"]), first
+
+
+def attach_session_shuffle(session_id: Any, shuffle_queue: dict[str, Any]) -> None:
+    """Attach a bounded shuffle queue state to an active playback session."""
+    if not session_id or not isinstance(shuffle_queue, dict):
+        return
+    sid = str(session_id)
+    _SESSION_SHUFFLES.pop(sid, None)
+    while len(_SESSION_SHUFFLES) >= MAX_SESSION_SHUFFLES:
+        _SESSION_SHUFFLES.pop(next(iter(_SESSION_SHUFFLES)))
+    _SESSION_SHUFFLES[sid] = {
+        **shuffle_queue,
+        "items": list(shuffle_queue.get("items") or []),
+        "played": list(shuffle_queue.get("played") or []),
+    }
+
+
+def detach_session_shuffle(session_id: Any) -> None:
+    """Detach shuffle queue state for a session."""
+    if session_id:
+        _SESSION_SHUFFLES.pop(str(session_id), None)
+
+
+def clear_session_shuffles() -> None:
+    """Clear all attached session shuffle states."""
+    _SESSION_SHUFFLES.clear()
+
+
+def has_session_shuffle(session: dict[str, Any] | None) -> bool:
+    """Return True when the session has an attached shuffle queue."""
+    return (
+        isinstance(session, dict)
+        and str(session.get("session_id") or "") in _SESSION_SHUFFLES
+    )
+
+
+def session_shuffle_has_next(session: dict[str, Any] | None) -> bool:
+    """Return True when the session's shuffle queue still has unplayed songs."""
+    sid = str(session.get("session_id") or "") if isinstance(session, dict) else ""
+    q = _SESSION_SHUFFLES.get(sid)
+    return pick_next(q) is not None if q is not None else False
+
+
+def session_shuffle_step(
+    session: dict[str, Any] | None, step: int, rng: random.Random | None = None
+) -> dict[str, Any] | None:
+    """Advance or rewind a session's shuffle queue by one step."""
+    sid = str(session.get("session_id") or "") if isinstance(session, dict) else ""
+    q = _SESSION_SHUFFLES.get(sid)
+    if q is None:
+        return None
+    delta = int(step)
+    if delta == 0:
+        return None
+    if delta < 0:
+        updated, item = pick_prev(q)
+        if item is None:
+            return None
+        _SESSION_SHUFFLES[sid] = updated
+        return item
+    item = pick_next(q, rng)
+    if item is None:
+        return None
+    _SESSION_SHUFFLES[sid] = _select(q, item["uid"])
+    return item

@@ -223,14 +223,15 @@ Mọi thông tin trên thẻ đều có thể lấy mã bằng nút **Chép mã*
 | Action | Làm gì |
 |---|---|
 | `tritue_youtube_player.play_on_players` | Phát một bài YouTube, Zing công khai hoặc link HTTP theo mã/URL; tuỳ chọn `mode` (audio/video, chỉ áp dụng cho YouTube), âm lượng |
-| `tritue_youtube_player.play_playlist` | Phát playlist theo id 12 ký tự trong kho (chép từ nút «Chép id playlist» trên thẻ) ra các loa |
-| `tritue_youtube_player.play_queue` | Phát hàng đợi (MỘT hàng đợi chung của nhà, mã 12 ký tự `queue_code`, bỏ trống cũng được) ra các loa (`entity_id` bắt buộc, tích nhiều loa) |
+| `tritue_youtube_player.play_playlist` | Phát playlist theo id 12 ký tự trong kho (chép từ nút «Chép id playlist» trên thẻ) ra các loa; tuỳ chọn `shuffle: true` (chọn ngẫu nhiên cả bài đầu, không lặp tới khi hết) |
+| `tritue_youtube_player.play_queue` | Phát hàng đợi (MỘT hàng đợi chung của nhà, mã 12 ký tự `queue_code`, bỏ trống cũng được) ra các loa (`entity_id` bắt buộc, tích nhiều loa); tuỳ chọn `shuffle: true` |
+| `tritue_youtube_player.list_playlists` | Trả danh sách playlist đã lưu trong thư viện (`{playlists: [{code, name, count, share_code?}]}`), không gọi YouTube; dùng `response_variable`, `entry_id` tuỳ chọn khi chỉ có 1 server |
 | `tritue_youtube_player.skip` | Sang bài kế (hoặc lùi bài) của một phiên phát |
 | `tritue_youtube_player.stop_session` | Dừng hẳn phiên phát trên các loa |
 | `tritue_youtube_player.remove_players` | Rút một số loa khỏi phiên, các loa còn lại tiếp tục |
 
 > [!NOTE]
-> Action được thiết kế **chỉ phát theo mã cụ thể** (lấy từ nút chép mã trên thẻ hoặc dán từ YouTube), không tìm kiếm hay liệt kê qua action. Để tìm kiếm tương tác bằng ngôn ngữ tự nhiên, hãy dùng trợ lý Assist.
+> `list_playlists` chỉ liệt kê playlist **đã lưu trong kho gia đình** (không gọi YouTube). Các action phát nhạc vẫn **phát theo mã cụ thể** (lấy từ nút chép mã trên thẻ, từ `list_playlists`, hoặc dán từ YouTube). Để tìm kiếm YouTube tương tác bằng ngôn ngữ tự nhiên, hãy dùng trợ lý Assist.
 
 **Ví dụ 1 — Phát bài hát theo mã (chế độ video trên TV):**
 
@@ -246,17 +247,23 @@ data:
   volume_level: 0.4
 ```
 
-**Ví dụ 2 — Phát playlist theo ID trong kho:**
+**Ví dụ 2 — Phát playlist theo ID trong kho (ngẫu nhiên):**
 
 ```yaml
-action: tritue_youtube_player.play_playlist
-data:
-  entry_id: 01J00000000000000000000000
-  playlist_code: abcd1234efgh          # mã 12 ký tự trong kho chép từ nút Chép id playlist trên thẻ
-  entity_id:
-    - media_player.loa_phong_ngu
-  mode: audio
-  volume_level: 0.3
+alias: Phát nhạc sáng ngẫu nhiên
+triggers:
+  - trigger: time
+    at: "07:00:00"
+actions:
+  - action: tritue_youtube_player.play_playlist
+    data:
+      entry_id: 01J00000000000000000000000
+      playlist_code: abcd1234efgh        # mã 12 ký tự trong kho chép từ nút Chép id playlist trên thẻ
+      entity_id:
+        - media_player.loa_phong_khach
+      mode: audio
+      shuffle: true                      # chọn ngẫu nhiên cả bài đầu, không lặp tới khi hết
+      volume_level: 0.3
 ```
 
 **Ví dụ 3 — Phát hàng đợi đã lưu ra loa:**
@@ -268,6 +275,96 @@ data:
   queue_code: abcd1234efgh   # mã hàng đợi (12 ký tự) — chọn trong danh sách hoặc chép từ nút ở tiêu đề «Hàng đợi»; bỏ trống cũng được
   entity_id:
     - media_player.loa_phong_khach
+  shuffle: false             # tuỳ chọn; bỏ trống để theo tuỳ chọn mặc định của tích hợp
+```
+
+**Ví dụ 4 — Lấy danh sách playlist đã lưu (`list_playlists`):**
+
+```yaml
+action: tritue_youtube_player.list_playlists
+data:
+  entry_id: 01J00000000000000000000000   # tuỳ chọn nếu chỉ có 1 server đang nạp
+response_variable: ket_qua
+# ket_qua có dạng:
+# playlists:
+#   - code: abcd1234efgh
+#     name: Nhạc buổi sáng
+#     count: 24
+#     share_code: TTPL1...   # chỉ xuất hiện khi playlist có mã chia sẻ
+```
+
+**Ví dụ 5 — Kết nối ESP32 / ESPHome (hiển thị danh sách và bấm phát):**
+
+Home Assistant gọi `tritue_youtube_player.list_playlists` để đổ danh sách playlist vào một `input_select` (hoặc trả trực tiếp dữ liệu qua `response_variable` cho script). ESP32 có thể đồng bộ `input_select` này lên màn hình/nút chọn, rồi gọi `homeassistant.action` để làm mới danh sách hoặc phát bài ngẫu nhiên.
+
+*Trên Home Assistant (`configuration.yaml` / Scripts):*
+
+```yaml
+input_select:
+  playlist_esp32:
+    name: Playlist ESP32
+    options:
+      - "(chưa tải)"
+
+script:
+  cap_nhat_playlist_esp32:
+    alias: Cập nhật danh sách playlist cho ESP32
+    sequence:
+      - action: tritue_youtube_player.list_playlists
+        response_variable: ket_qua
+      - action: input_select.set_options
+        target:
+          entity_id: input_select.playlist_esp32
+        data:
+          options: >-
+            {% set ns = namespace(items=[]) %}
+            {% for p in ket_qua.playlists %}
+              {% set ns.items = ns.items + [p.code ~ ' | ' ~ p.name ~ ' (' ~ p.count ~ ')'] %}
+            {% endfor %}
+            {{ ns.items if ns.items else ['(trống)'] }}
+
+  phat_playlist_esp32:
+    alias: Phát playlist đang chọn trên ESP32
+    sequence:
+      - variables:
+          ma: "{{ states('input_select.playlist_esp32').split(' | ')[0] | trim }}"
+      - condition: template
+        value_template: "{{ ma not in ['(chưa tải)', '(trống)', ''] }}"
+      - action: tritue_youtube_player.play_playlist
+        data:
+          entry_id: 01J00000000000000000000000
+          playlist_code: "{{ ma }}"
+          entity_id:
+            - media_player.loa_phong_khach
+          shuffle: true
+```
+
+*Trên ESPHome (nút bấm gọi thẳng `play_playlist` hoặc script cập nhật danh sách):*
+
+```yaml
+button:
+  - platform: template
+    name: "Làm mới danh sách playlist"
+    on_press:
+      - homeassistant.action:
+          action: script.cap_nhat_playlist_esp32
+
+  - platform: template
+    name: "Phát playlist đang chọn"
+    on_press:
+      - homeassistant.action:
+          action: script.phat_playlist_esp32
+
+  - platform: template
+    name: "Phát nhanh playlist cố định (ngẫu nhiên)"
+    on_press:
+      - homeassistant.action:
+          action: tritue_youtube_player.play_playlist
+          data:
+            entry_id: 01J00000000000000000000000
+            playlist_code: abcd1234efgh
+            entity_id: media_player.loa_phong_khach
+            shuffle: true
 ```
 
 Tham số đầy đủ xem trong **Developer tools → Actions**, hoặc tệp

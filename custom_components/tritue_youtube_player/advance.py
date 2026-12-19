@@ -20,6 +20,7 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from homeassistant.util import dt as dt_util
 
 from .const import LOGGER
+from .queue import has_session_shuffle, session_shuffle_has_next
 from .queue_store import get_queue_store
 from .playback import build_target_capabilities, is_native_youtube_transport
 from . import lenh_cua_minh, ly_do_idle
@@ -348,6 +349,8 @@ class SessionAutoAdvance:
         outputs = session.get("output_entity_ids") or []
         if outputs and get_queue_store(self.hass).has_next(outputs[0]):
             return "queue"
+        if has_session_shuffle(session):
+            return "session" if session_shuffle_has_next(session) else None
         if queue_item(session, 1) is not None:
             return "session"
         return None
