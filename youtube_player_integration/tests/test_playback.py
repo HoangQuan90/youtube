@@ -326,6 +326,227 @@ class PlaybackRequestTests(unittest.TestCase):
                         invalid, excluded={"media_player.virtual_player"}
                     )
 
+    def test_build_media_extra_returns_full_metadata(self):
+        extra = self.playback.build_media_extra(
+            {
+                "source": "youtube",
+                "kind": "video",
+                "id": "dQw4w9WgXcQ",
+                "title": "Bai Hat Thu",
+                "artist": "Ca Si A",
+                "thumbnail": "https://img.example/cover.jpg",
+            }
+        )
+
+        self.assertEqual(
+            {
+                "title": "Bai Hat Thu",
+                "thumb": "https://img.example/cover.jpg",
+                "metadata": {
+                    "title": "Bai Hat Thu",
+                    "artist": "Ca Si A",
+                    "images": [{"url": "https://img.example/cover.jpg"}],
+                },
+            },
+            extra,
+        )
+
+    def test_build_media_extra_falls_back_to_channel_when_artist_missing(self):
+        extra = self.playback.build_media_extra(
+            {
+                "source": "youtube",
+                "kind": "video",
+                "id": "dQw4w9WgXcQ",
+                "title": "Bai Hat Thu",
+                "channel": "Kenh A",
+                "thumbnail": "https://img.example/cover.jpg",
+            }
+        )
+
+        self.assertEqual("Kenh A", extra["metadata"]["artist"])
+
+    def test_build_media_extra_falls_back_to_id_or_target_when_title_missing_or_blank(self):
+        for title in (None, "", "   "):
+            with self.subTest(title=title):
+                from_id = self.playback.build_media_extra(
+                    {"source": "youtube", "kind": "video", "id": "dQw4w9WgXcQ", "title": title}
+                )
+                self.assertEqual("dQw4w9WgXcQ", from_id["title"])
+                self.assertEqual("dQw4w9WgXcQ", from_id["metadata"]["title"])
+
+                from_target = self.playback.build_media_extra(
+                    {"source": "http", "title": title},
+                    target="https://audio.example/music/song.mp3",
+                )
+                self.assertEqual(
+                    "https://audio.example/music/song.mp3", from_target["title"]
+                )
+                self.assertEqual(
+                    "https://audio.example/music/song.mp3",
+                    from_target["metadata"]["title"],
+                )
+
+    def test_build_media_extra_thumbnail_fallback_for_youtube_and_omission_for_facebook(self):
+        yt_extra = self.playback.build_media_extra(
+            {
+                "source": "youtube",
+                "kind": "video",
+                "id": "dQw4w9WgXcQ",
+                "title": "Bai YouTube",
+            }
+        )
+        expected_thumb = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"
+        self.assertEqual(expected_thumb, yt_extra["thumb"])
+        self.assertEqual([{"url": expected_thumb}], yt_extra["metadata"]["images"])
+
+        fb_extra = self.playback.build_media_extra(
+            {
+                "source": "facebook",
+                "kind": "video",
+                "id": "1234567890",
+                "title": "Bai Facebook",
+            }
+        )
+        self.assertNotIn("thumb", fb_extra)
+        self.assertNotIn("images", fb_extra["metadata"])
+
+    def test_build_media_extra_rejects_invalid_or_credentialed_thumbnail_urls(self):
+        bad_urls = (
+            "ftp://img.example/a.jpg",
+            "javascript:alert(1)",
+            "https://user:pass@img.example/a.jpg",
+        )
+        for bad_url in bad_urls:
+            with self.subTest(bad_url=bad_url):
+                fb_extra = self.playback.build_media_extra(
+                    {
+                        "source": "facebook",
+                        "kind": "video",
+                        "id": "1234567890",
+                        "title": "Bai Facebook",
+                        "thumbnail": bad_url,
+                    }
+                )
+                self.assertNotIn("thumb", fb_extra)
+                self.assertNotIn("images", fb_extra["metadata"])
+
+                yt_extra = self.playback.build_media_extra(
+                    {
+                        "source": "youtube",
+                        "kind": "video",
+                        "id": "dQw4w9WgXcQ",
+                        "title": "Bai YouTube",
+                        "thumbnail": bad_url,
+                    }
+                )
+                self.assertEqual(
+                    "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+                    yt_extra["thumb"],
+                )
+
+    def test_build_media_extra_returns_none_when_item_and_target_empty(self):
+        self.assertIsNone(self.playback.build_media_extra(None))
+        self.assertIsNone(self.playback.build_media_extra({}))
+        self.assertIsNone(self.playback.build_media_extra({}, fallback_item={}, target="   "))
+
+    def test_build_media_extra_fallback_item_overrides_bare_session_title(self):
+        fallback = {
+            "source": "youtube",
+            "kind": "video",
+            "id": "dQw4w9WgXcQ",
+            "title": "Bai Moi",
+            "channel": "Kenh A",
+            "thumbnail": "https://img.example/1.jpg",
+        }
+        for bare_title in (
+            "dQw4w9WgXcQ",
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://audio.example/track.mp3",
+        ):
+            with self.subTest(bare_title=bare_title):
+                extra = self.playback.build_media_extra(
+                    {
+                        "source": "youtube",
+                        "kind": "video",
+                        "id": "dQw4w9WgXcQ",
+                        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                        "title": bare_title,
+                    },
+                    fallback_item=fallback,
+                    target="https://audio.example/track.mp3",
+                )
+                self.assertEqual("Bai Moi", extra["title"])
+                self.assertEqual("Bai Moi", extra["metadata"]["title"])
+                self.assertEqual("Kenh A", extra["metadata"]["artist"])
+                self.assertEqual("https://img.example/1.jpg", extra["thumb"])
+
+    def test_stream_and_direct_audio_requests_include_or_omit_extra(self):
+        extra = {
+            "title": "Bai Hat Thu",
+            "thumb": "https://img.example/cover.jpg",
+            "metadata": {
+                "title": "Bai Hat Thu",
+                "images": [{"url": "https://img.example/cover.jpg"}],
+            },
+        }
+        stream_without = self.playback.build_stream_request(
+            {
+                "stream_url": "http://192.0.2.10:8099/api/stream/signed-token",
+                "media_content_type": "audio/mpeg",
+            }
+        )
+        self.assertNotIn("extra", stream_without)
+
+        stream_with = self.playback.build_stream_request(
+            {
+                "stream_url": "http://192.0.2.10:8099/api/stream/signed-token",
+                "media_content_type": "audio/mpeg",
+            },
+            extra=extra,
+        )
+        self.assertEqual(extra, stream_with["extra"])
+
+        direct_without = self.playback.build_direct_audio_request(
+            "https://audio.example/music/song.flac"
+        )
+        self.assertNotIn("extra", direct_without)
+
+        direct_with = self.playback.build_direct_audio_request(
+            "https://audio.example/music/song.flac", extra=extra
+        )
+        self.assertEqual(extra, direct_with["extra"])
+
+    def test_native_tv_target_requests_and_calls_omit_extra(self):
+        item = {
+            "kind": "video",
+            "id": "dQw4w9WgXcQ",
+            "title": "Bai YouTube",
+            "artist": "Ca Si A",
+            "thumbnail": "https://img.example/cover.jpg",
+        }
+        for platform, expected_type in (
+            ("cast", "cast"),
+            ("androidtv_remote", "url"),
+        ):
+            with self.subTest(platform=platform):
+                req = self.playback.build_target_request(
+                    item,
+                    target_platform=platform,
+                    target_device_class="tv",
+                    requested_media_type="video",
+                )
+                self.assertEqual(expected_type, req["media_content_type"])
+                self.assertNotIn("extra", req)
+
+                _, _, call_data = self.playback.build_target_call(
+                    item,
+                    target_platform=platform,
+                    target_device_class="tv",
+                    requested_media_type="video",
+                )
+                self.assertEqual(expected_type, call_data["media_content_type"])
+                self.assertNotIn("extra", call_data)
+
 
 if __name__ == "__main__":
     unittest.main()

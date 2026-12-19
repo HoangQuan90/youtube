@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.28.8 - 2026-12-19
+
+### Thêm: gửi tên bài và ảnh bìa (`extra`) sang loa phát
+
+- Gửi kèm `extra` chuẩn của Home Assistant (`title`, `thumb`, `metadata`) trong `media_player.play_media` cho loa audio (R1, DLNA, ESPHome, Cast audio…) để hiển thị tên bài và ảnh bìa đang phát thay vì `"Home Assistant"`.
+- Cập nhật `extra` ở mỗi lần chuyển bài (tự chuyển bài, bài kế/trước, playlist/hàng đợi, phát ngẫu nhiên, Assist), dự phòng bằng tiêu đề video/ID (không bao giờ để chuỗi rỗng).
+- Tự thử lại một lần không kèm `extra` nếu loa đích từ chối `extra` do lỗi schema, giữ việc phát nhạc không bị gián đoạn.
+- Giữ nguyên cách phát YouTube gốc trên Cast TV / Android TV.
+
 ## 0.28.7 - 2026-12-19
 
 ### Thêm: phát playlist/hàng đợi ngẫu nhiên (`shuffle`) và action `list_playlists`

@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 
 MEDIA_PLAYER_ENTITY_ID = re.compile(r"^media_player\.[a-z0-9_]+$")
+YOUTUBE_VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 PLAY_MEDIA_FEATURE = 512
 YOUTUBE_HOSTS = {
     "youtube.com",
@@ -61,7 +62,85 @@ def normalize_target_entity_ids(
     return normalized
 
 
-def build_stream_request(payload: dict[str, Any]) -> dict[str, str]:
+def _clean_text(value: Any) -> str:
+    return str(value or "").strip()
+
+
+def _safe_thumb_url(value: Any) -> str:
+    cleaned = _clean_text(value)
+    if not cleaned:
+        return ""
+    parsed = urlsplit(cleaned)
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        return ""
+    return cleaned
+
+
+def build_media_extra(
+    item: dict[str, Any] | None,
+    *,
+    fallback_item: dict[str, Any] | None = None,
+    target: str | None = None,
+    source: str | None = None,
+) -> dict[str, Any] | None:
+    """Build Home Assistant ``play_media`` ``extra`` metadata for audio streams."""
+    s_item = item if isinstance(item, dict) else {}
+    f_item = fallback_item if isinstance(fallback_item, dict) else {}
+    item_id = _clean_text(s_item.get("id")) or _clean_text(f_item.get("id"))
+    item_url = _clean_text(s_item.get("url")) or _clean_text(f_item.get("url"))
+    target_text = _clean_text(target)
+    item_source = _clean_text(
+        s_item.get("source") or f_item.get("source") or source
+    ).lower()
+    item_kind = _clean_text(s_item.get("kind") or f_item.get("kind")).lower()
+
+    s_title = _clean_text(s_item.get("title"))
+    f_title = _clean_text(f_item.get("title"))
+    bare = {x for x in (item_id, item_url, target_text) if x}
+    if s_title and s_title not in bare:
+        title = s_title
+    elif f_title:
+        title = f_title
+    elif s_title:
+        title = s_title
+    else:
+        title = item_id or target_text
+    if not title:
+        return None
+
+    artist = _clean_text(s_item.get("artist") or s_item.get("channel")) or _clean_text(
+        f_item.get("artist") or f_item.get("channel")
+    )
+    thumb = _safe_thumb_url(s_item.get("thumbnail")) or _safe_thumb_url(
+        f_item.get("thumbnail")
+    )
+    if (
+        not thumb
+        and item_source == "youtube"
+        and item_kind == "video"
+        and YOUTUBE_VIDEO_ID.fullmatch(item_id)
+    ):
+        thumb = f"https://i.ytimg.com/vi/{item_id}/hqdefault.jpg"
+
+    metadata: dict[str, Any] = {"title": title}
+    if artist:
+        metadata["artist"] = artist
+    if thumb:
+        metadata["images"] = [{"url": thumb}]
+    extra: dict[str, Any] = {"title": title, "metadata": metadata}
+    if thumb:
+        extra["thumb"] = thumb
+    return extra
+
+
+def build_stream_request(
+    payload: dict[str, Any], *, extra: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Build generic Home Assistant audio media from an add-on stream response."""
     stream_url = str(payload.get("stream_url") or "")
     parsed = urlsplit(stream_url)
@@ -78,15 +157,21 @@ def build_stream_request(payload: dict[str, Any]) -> dict[str, str]:
         )
     ):
         raise ValueError("invalid_stream_response")
-    return {
+    request: dict[str, Any] = {
         "media_content_id": stream_url,
         "media_content_type": content_type,
     }
+    if extra:
+        request["extra"] = extra
+    return request
 
 
 def build_direct_audio_request(
-    stream_url: str, media_content_type: str | None = None
-) -> dict[str, str]:
+    stream_url: str,
+    media_content_type: str | None = None,
+    *,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Normalize direct HTTP audio before any physical player is mutated."""
     stream_url = str(stream_url or "")
     if len(stream_url) > 2048:
@@ -112,7 +197,8 @@ def build_direct_audio_request(
             {
                 "stream_url": stream_url,
                 "media_content_type": content_type,
-            }
+            },
+            extra=extra,
         )
     except ValueError as error:
         raise ValueError("invalid_http_audio_target") from error
@@ -326,6 +412,7 @@ async def async_play_queue(
         entity_ids=entity_ids,
         volume_level=volume_level,
         mode=mode,
+        item=item,
     )
 
     change: dict[str, Any] = {

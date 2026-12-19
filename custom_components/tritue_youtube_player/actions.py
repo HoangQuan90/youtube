@@ -3,19 +3,85 @@
 from __future__ import annotations
 
 from contextlib import suppress
+import logging
 from typing import Any
 from urllib.parse import urlsplit
+
+try:
+    import voluptuous as vol
+except ImportError:  # pure-Python unit tests without HA/voluptuous
+    vol = None
 
 from .playback import (
     CHON_MODE_HOP_LE,
     UnsupportedTargetMediaError,
     build_direct_audio_request,
+    build_media_extra,
     build_stream_request,
     build_target_call,
     build_target_capabilities,
     is_native_youtube_transport,
     normalize_target_entity_ids,
 )
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _is_extra_schema_error(error: BaseException) -> bool:
+    """Return whether an error indicates the player rejected ``play_media.extra``."""
+    seen: set[int] = set()
+    pending: list[BaseException | None] = [error]
+    while pending:
+        err = pending.pop()
+        if err is None or id(err) in seen:
+            continue
+        seen.add(id(err))
+        if vol is not None and isinstance(err, vol.Invalid):
+            return True
+        err_name = type(err).__name__
+        if err_name in {"Invalid", "MultipleInvalid", "SchemaError"}:
+            return True
+        if isinstance(err, (TypeError, ValueError)) or err_name == "ServiceValidationError":
+            message = str(err).lower()
+            if any(
+                marker in message
+                for marker in ("extra", "unexpected keyword", "schema")
+            ):
+                return True
+        pending.append(err.__cause__)
+        pending.append(err.__context__)
+    return False
+
+
+async def _async_call_play_media(
+    hass: Any, service_data: dict[str, Any], target: dict[str, Any]
+) -> None:
+    """Call ``media_player.play_media``, retrying without ``extra`` on schema rejection."""
+    try:
+        await hass.services.async_call(
+            "media_player",
+            "play_media",
+            service_data,
+            blocking=True,
+            target=target,
+        )
+    except Exception as error:
+        if "extra" in service_data and _is_extra_schema_error(error):
+            _LOGGER.debug(
+                "Speaker %s rejected play_media extra (%s); retrying without extra",
+                target.get("entity_id"),
+                error,
+            )
+            fallback_data = {k: v for k, v in service_data.items() if k != "extra"}
+            await hass.services.async_call(
+                "media_player",
+                "play_media",
+                fallback_data,
+                blocking=True,
+                target=target,
+            )
+            return
+        raise
 
 
 def speaker_base_url(hass: Any, client: Any) -> str | None:
@@ -75,6 +141,7 @@ async def async_play_on_players(
     playlist_id: str | None = None,
     mode: str | None = None,
     giu_phien_khi_loi: bool = False,
+    item: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Resolve one source item and dispatch it to one or more HA players.
 
@@ -139,11 +206,17 @@ async def async_play_on_players(
     session = recorded.get("session") or {}
     session_id = session.get("session_id") or session_id
     session_revision = session.get("revision")
+    media_extra = build_media_extra(
+        session.get("item"),
+        fallback_item=item,
+        target=target,
+        source=source,
+    )
     physical_dispatch_completed = False
     try:
         first_error = None
         if source == "youtube":
-            item = session.get("item") or {}
+            session_item = session.get("item") or {}
             for entity_id in playable_targets:
                 transport = capabilities(entity_id)["transport"]
                 if mode == "audio" or (mode is None and not is_native_youtube_transport(transport)):
@@ -151,7 +224,7 @@ async def async_play_on_players(
                     continue
                 try:
                     requests[entity_id] = build_target_call(
-                        item,
+                        session_item,
                         target_platform=target_platforms.get(entity_id),
                         target_device_class=target_device_classes.get(entity_id),
                         requested_media_type="video",
@@ -193,23 +266,24 @@ async def async_play_on_players(
                 target,
                 public_base_url=speaker_base_url(hass, client),
             )
-            service_data = build_stream_request(stream)
+            service_data = build_stream_request(stream, extra=media_extra)
             session_media_content_type = service_data["media_content_type"]
-            await hass.services.async_call(
-                "media_player",
-                "play_media",
+            await _async_call_play_media(
+                hass,
                 service_data,
-                blocking=True,
-                target={"entity_id": playable_targets},
+                {"entity_id": playable_targets},
             )
             physical_dispatch_completed = True
         elif source == "http":
-            await hass.services.async_call(
-                "media_player",
-                "play_media",
-                direct_request,
-                blocking=True,
-                target={"entity_id": playable_targets},
+            http_request = (
+                {**direct_request, "extra": media_extra}
+                if media_extra
+                else direct_request
+            )
+            await _async_call_play_media(
+                hass,
+                http_request,
+                {"entity_id": playable_targets},
             )
             physical_dispatch_completed = True
         else:
@@ -237,7 +311,7 @@ async def async_play_on_players(
                         target,
                         public_base_url=speaker_base_url(hass, client),
                     )
-                    audio_request = build_stream_request(stream)
+                    audio_request = build_stream_request(stream, extra=media_extra)
                 except Exception as error:
                     first_dispatch_error = first_dispatch_error or error
                     skipped_targets.extend(youtube_audio_targets)
@@ -245,12 +319,10 @@ async def async_play_on_players(
                     session_media_content_type = audio_request["media_content_type"]
                     for entity_id in youtube_audio_targets:
                         try:
-                            await hass.services.async_call(
-                                "media_player",
-                                "play_media",
+                            await _async_call_play_media(
+                                hass,
                                 audio_request,
-                                blocking=True,
-                                target={"entity_id": entity_id},
+                                {"entity_id": entity_id},
                             )
                         except Exception as error:
                             first_dispatch_error = first_dispatch_error or error

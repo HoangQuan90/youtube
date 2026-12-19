@@ -6,7 +6,7 @@ Tìm và phát **YouTube, Zing MP3, video Facebook và link audio trực tiếp*
 (Google Cast, Android TV, tivi webOS, DLNA, ESPHome, mọi `media_player` có `play_media`), hoặc nghe/xem ngay trên điện
 thoại, máy tính. Điều khiển từ **một thẻ Lovelace**. Không cần license key.
 
-Bản hiện tại: tích hợp **0.28.7** · máy phát (add-on) **0.9.9** · chạy trên `amd64` và `aarch64`.
+Bản hiện tại: tích hợp **0.28.8** · máy phát (add-on) **0.9.9** · chạy trên `amd64` và `aarch64`.
 
 ## Ưu điểm và nhược điểm
 
@@ -15,6 +15,7 @@ Bản hiện tại: tích hợp **0.28.7** · máy phát (add-on) **0.9.9** · c
 - Không cần license key hay YouTube API key (tìm kiếm bằng `yt-dlp`, chỉ lấy thông tin bài, không tải nhạc).
 - Một thẻ cho nhiều nguồn (YouTube, Zing, Facebook, link audio) và **nhiều loa cùng lúc**, khác loại cũng được; âm lượng riêng từng loa.
 - Loa tải nhạc thẳng từ máy phát: đóng dashboard hay tắt điện thoại vẫn phát, Home Assistant tự chuyển bài.
+- Loa đích hỗ trợ `extra` (Phicomm R1, DLNA, Cast audio…) hiển thị đúng tên bài và ảnh bìa đang phát thay vì `"Home Assistant"`.
 - Playlist và hàng đợi dùng chung cả nhà, chia sẻ bằng mã; có từ khoá nhanh và video ghim.
 - Điều khiển bằng giọng nói (Assist) và bằng 7 action trong automation.
 - Nhiều loa tự khớp vị trí phát: loa vào sau không phát từ đầu, kiểm trôi mỗi 90 giây.

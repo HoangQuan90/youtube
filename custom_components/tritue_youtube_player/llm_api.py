@@ -210,11 +210,13 @@ class PlayMusicTool(llm.Tool):
         choice = str(tool_input.tool_args["bai"]).strip()
         remembered = _memory(hass).get("results", {}).get(_user_key(llm_context)) or {}
         items = remembered.get("items") if time.monotonic() - remembered.get("at", 0) < SEARCH_TTL else []
+        selected_item: dict[str, Any] | None = None
         if choice.isdigit():
             number = int(choice)
             if not items or not 1 <= number <= len(items):
                 return {"loi": "Chưa có kết quả tìm kiếm hoặc số bài không hợp lệ — hãy gọi tim_nhac trước."}
             item = items[number - 1]
+            selected_item = item
             source, target = str(item.get("source") or "youtube"), item_target(item)
             title = str(item.get("title") or target)
         else:
@@ -236,6 +238,7 @@ class PlayMusicTool(llm.Tool):
                 target=target,
                 entity_ids=entity_ids,
                 mode=tool_input.tool_args.get("mode"),
+                item=selected_item,
             )
         except HomeAssistantError as error:
             return {"loi": f"Không phát được: {error}"}
@@ -491,6 +494,7 @@ class PlayPlaylistTool(llm.Tool):
                 entity_ids=entity_ids,
                 playlist_id=playlist_id,
                 mode=tool_input.tool_args.get("mode"),
+                item=first,
             )
         except HomeAssistantError as error:
             return {"loi": f"Không phát được: {error}"}
@@ -655,6 +659,7 @@ class QueueManageTool(llm.Tool):
                     target=item_target(matched),
                     entity_ids=entity_ids,
                     mode=None,
+                    item=matched,
                 )
             except (HomeAssistantError, ServiceValidationError) as error:
                 return {"loi": f"Không phát được: {error}"}

@@ -266,6 +266,7 @@ async def async_dispatch(
     playlist_id: str | None = None,
     mode: str | None = None,
     giu_phien_khi_loi: bool = False,
+    item: dict[str, Any] | None = None,
 ) -> dict:
     """Play one item on physical players as one session controlled by ``entry``.
 
@@ -321,6 +322,7 @@ async def async_dispatch(
             playlist_id=playlist_id,
             mode=mode,
             giu_phien_khi_loi=giu_phien_khi_loi,
+            item=item,
         )
         await entry.runtime_data.async_refresh()
         lenh_cua_minh.danh_dau(entity_ids)          # tính lại từ lúc lệnh XONG: loa chậm chỉ idle sau khi nhận lệnh
@@ -439,6 +441,7 @@ async def _async_handle_play_playlist(hass: HomeAssistant, call: ServiceCall) ->
             volume_level=call.data.get(CONF_VOLUME_LEVEL),
             playlist_id=playlist_id,
             mode=call.data.get("mode"),
+            item=first,
         )
         if isinstance(result, dict) and (sid := result.get("session_id")):
             detach_session_queue(sid)
@@ -572,6 +575,7 @@ async def _async_play_session_item(
         media_content_type=item.get("media_content_type"),
         session_id=session.get("session_id"),
         giu_phien_khi_loi=giu_phien_khi_loi,
+        item=item,
     )
 
 

@@ -443,6 +443,449 @@ class MultiPlayerActionTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(1, result_http["target_count"])
 
+    async def test_audio_speakers_receive_extra_for_all_sources(self):
+        speakers = (
+            ("r1_speaker", "speaker"),
+            ("dlna_dmr", "speaker"),
+            ("esphome", "speaker"),
+            ("cast", "speaker"),
+        )
+        sources = (
+            (
+                "youtube",
+                "dQw4w9WgXcQ",
+                {
+                    "source": "youtube",
+                    "kind": "video",
+                    "id": "dQw4w9WgXcQ",
+                    "title": "Bai YouTube",
+                    "channel": "Kenh YT",
+                    "thumbnail": "https://img.example/yt.jpg",
+                },
+            ),
+            (
+                "zing",
+                "https://zing.example/bai-hat/ZWZB96AB.html",
+                {
+                    "source": "zing",
+                    "id": "ZWZB96AB",
+                    "title": "Bai Zing",
+                    "artist": "Ca Si Zing",
+                    "thumbnail": "https://img.example/zing.jpg",
+                },
+            ),
+            (
+                "facebook",
+                "https://facebook.example/video/12345",
+                {
+                    "source": "facebook",
+                    "kind": "video",
+                    "id": "12345",
+                    "title": "Bai Facebook",
+                    "channel": "Trang FB",
+                    "thumbnail": "https://img.example/fb.jpg",
+                },
+            ),
+            (
+                "http",
+                "https://audio.example/music/song.mp3",
+                {
+                    "source": "http",
+                    "id": "https://audio.example/music/song.mp3",
+                    "title": "Bai HTTP",
+                    "artist": "Ca Si HTTP",
+                    "thumbnail": "https://img.example/http.jpg",
+                },
+            ),
+        )
+
+        for platform, device_class in speakers:
+            for source, target, meta_item in sources:
+                with self.subTest(platform=platform, source=source):
+                    services = FakeServices()
+                    hass = types.SimpleNamespace(services=services)
+                    client = types.SimpleNamespace(
+                        async_create_stream=AsyncMock(
+                            return_value={
+                                "stream_url": "http://192.0.2.10:8099/api/stream/signed",
+                                "media_content_type": "audio/mpeg",
+                            }
+                        ),
+                        base_url="http://192.0.2.10:8099",
+                        async_update_session=AsyncMock(
+                            return_value={
+                                "success": True,
+                                "session": {
+                                    "state": "playing",
+                                    "session_id": "s-meta",
+                                    "revision": 1,
+                                    "output_entity_ids": ["media_player.loa"],
+                                    "item": meta_item,
+                                },
+                            }
+                        ),
+                        async_stop=AsyncMock(return_value={"success": True, "state": "idle"}),
+                    )
+
+                    await self.actions.async_play_on_players(
+                        hass,
+                        client,
+                        source=source,
+                        target=target,
+                        entity_ids=["media_player.loa"],
+                        target_platforms={"media_player.loa": platform},
+                        target_device_classes={"media_player.loa": device_class},
+                        target_supported_features={"media_player.loa": 516},
+                    )
+
+                    play_calls = [c for c in services.calls if c["service"] == "play_media"]
+                    self.assertEqual(1, len(play_calls))
+                    extra = play_calls[0]["service_data"]["extra"]
+                    expected_artist = meta_item.get("artist") or meta_item.get("channel")
+                    self.assertEqual(meta_item["title"], extra["title"])
+                    self.assertEqual(meta_item["thumbnail"], extra["thumb"])
+                    self.assertEqual(
+                        {
+                            "title": meta_item["title"],
+                            "artist": expected_artist,
+                            "images": [{"url": meta_item["thumbnail"]}],
+                        },
+                        extra["metadata"],
+                    )
+
+    async def test_native_cast_tv_and_android_tv_keep_exact_payload_without_extra(self):
+        cases = (
+            (
+                "cast",
+                "tv",
+                {
+                    "media_content_type": "cast",
+                    "media_content_id": '{"app_name":"youtube","media_id":"dQw4w9WgXcQ"}',
+                },
+            ),
+            (
+                "androidtv_remote",
+                "tv",
+                {
+                    "media_content_type": "url",
+                    "media_content_id": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                },
+            ),
+        )
+        for platform, device_class, expected_data in cases:
+            with self.subTest(platform=platform):
+                services = FakeServices()
+                hass = types.SimpleNamespace(services=services)
+                client = types.SimpleNamespace(
+                    async_create_stream=AsyncMock(),
+                    base_url="http://192.0.2.10:8099",
+                    async_update_session=AsyncMock(
+                        return_value={
+                            "success": True,
+                            "session": {
+                                "state": "playing",
+                                "session_id": "s-tv",
+                                "revision": 1,
+                                "output_entity_ids": ["media_player.tv"],
+                                "item": {
+                                    "source": "youtube",
+                                    "kind": "video",
+                                    "id": "dQw4w9WgXcQ",
+                                    "title": "Bai YouTube TV",
+                                    "channel": "Kenh TV",
+                                    "thumbnail": "https://img.example/tv.jpg",
+                                },
+                            },
+                        }
+                    ),
+                    async_stop=AsyncMock(return_value={"success": True, "state": "idle"}),
+                )
+
+                await self.actions.async_play_on_players(
+                    hass,
+                    client,
+                    source="youtube",
+                    target="dQw4w9WgXcQ",
+                    entity_ids=["media_player.tv"],
+                    target_platforms={"media_player.tv": platform},
+                    target_device_classes={"media_player.tv": device_class},
+                    target_supported_features={"media_player.tv": 516},
+                )
+
+                play_calls = [c for c in services.calls if c["service"] == "play_media"]
+                self.assertEqual(1, len(play_calls))
+                self.assertEqual(expected_data, play_calls[0]["service_data"])
+                self.assertNotIn("extra", play_calls[0]["service_data"])
+
+    async def test_item_argument_overrides_bare_id_session_item_title(self):
+        self.client.async_update_session = AsyncMock(
+            return_value={
+                "success": True,
+                "session": {
+                    "state": "playing",
+                    "session_id": "s-override",
+                    "revision": 1,
+                    "output_entity_ids": ["media_player.loa"],
+                    "item": {
+                        "source": "youtube",
+                        "kind": "video",
+                        "id": "dQw4w9WgXcQ",
+                        "title": "dQw4w9WgXcQ",
+                    },
+                },
+            }
+        )
+
+        await self.actions.async_play_on_players(
+            self.hass,
+            self.client,
+            source="youtube",
+            target="dQw4w9WgXcQ",
+            entity_ids=["media_player.loa"],
+            target_platforms={"media_player.loa": "r1_speaker"},
+            target_device_classes={"media_player.loa": "speaker"},
+            target_supported_features={"media_player.loa": 516},
+            item={
+                "source": "youtube",
+                "kind": "video",
+                "id": "dQw4w9WgXcQ",
+                "title": "Bai Moi",
+                "channel": "Kenh A",
+                "thumbnail": "https://img.example/1.jpg",
+            },
+        )
+
+        extra = self.hass.services.calls[-1]["service_data"]["extra"]
+        self.assertEqual("Bai Moi", extra["title"])
+        self.assertEqual("https://img.example/1.jpg", extra["thumb"])
+        self.assertEqual(
+            {
+                "title": "Bai Moi",
+                "artist": "Kenh A",
+                "images": [{"url": "https://img.example/1.jpg"}],
+            },
+            extra["metadata"],
+        )
+
+    async def test_missing_title_in_session_and_item_falls_back_to_id_or_target(self):
+        await self.actions.async_play_on_players(
+            self.hass,
+            self.client,
+            source="youtube",
+            target="dQw4w9WgXcQ",
+            entity_ids=["media_player.loa"],
+            target_platforms={"media_player.loa": "dlna_dmr"},
+            target_device_classes={"media_player.loa": "speaker"},
+            target_supported_features={"media_player.loa": 516},
+            item={"source": "youtube", "kind": "video", "id": "dQw4w9WgXcQ", "title": "  "},
+        )
+        yt_extra = self.hass.services.calls[-1]["service_data"]["extra"]
+        self.assertEqual("dQw4w9WgXcQ", yt_extra["title"])
+        self.assertEqual("dQw4w9WgXcQ", yt_extra["metadata"]["title"])
+
+        http_services = FakeServices()
+        http_hass = types.SimpleNamespace(services=http_services)
+        target = "https://audio.example/music/fallback.mp3"
+        http_client = types.SimpleNamespace(
+            async_create_stream=AsyncMock(),
+            base_url="http://192.0.2.10:8099",
+            async_update_session=AsyncMock(
+                return_value={
+                    "success": True,
+                    "session": {
+                        "state": "playing",
+                        "session_id": "s-http",
+                        "revision": 1,
+                        "output_entity_ids": ["media_player.loa"],
+                        "item": {"source": "http"},
+                    },
+                }
+            ),
+            async_stop=AsyncMock(return_value={"success": True, "state": "idle"}),
+        )
+        await self.actions.async_play_on_players(
+            http_hass,
+            http_client,
+            source="http",
+            target=target,
+            entity_ids=["media_player.loa"],
+            target_platforms={"media_player.loa": "esphome"},
+            target_device_classes={"media_player.loa": "speaker"},
+            target_supported_features={"media_player.loa": 516},
+            item={"source": "http", "title": ""},
+        )
+        http_extra = http_services.calls[-1]["service_data"]["extra"]
+        self.assertEqual(target, http_extra["title"])
+        self.assertEqual(target, http_extra["metadata"]["title"])
+
+    async def test_schema_error_retries_once_without_extra_for_audio_sources(self):
+        class Invalid(Exception):
+            pass
+
+        class MultipleInvalid(Exception):
+            pass
+
+        errors = (
+            Invalid("extra keys not allowed"),
+            MultipleInvalid("extra keys not allowed @ data['extra']"),
+            TypeError("play_media() got an unexpected keyword argument 'extra'"),
+        )
+        sources = (
+            ("youtube", "dQw4w9WgXcQ"),
+            ("zing", "https://zing.example/bai-hat/ZWZB96AB.html"),
+            ("facebook", "https://facebook.example/video/12345"),
+            ("http", "https://audio.example/music/song.mp3"),
+        )
+        for error in errors:
+            for source, target in sources:
+                with self.subTest(error=type(error).__name__, source=source):
+                    recorded_calls = []
+
+                    async def fake_async_call(
+                        domain, service, service_data=None, *, blocking=False, target=None
+                    ):
+                        recorded_calls.append(dict(service_data or {}))
+                        if len(recorded_calls) == 1:
+                            raise error
+
+                    hass = types.SimpleNamespace(
+                        services=types.SimpleNamespace(async_call=fake_async_call)
+                    )
+                    client = types.SimpleNamespace(
+                        async_create_stream=AsyncMock(
+                            return_value={
+                                "stream_url": "http://192.0.2.10:8099/api/stream/signed",
+                                "media_content_type": "audio/mpeg",
+                            }
+                        ),
+                        base_url="http://192.0.2.10:8099",
+                        async_update_session=AsyncMock(side_effect=self._record),
+                        async_stop=AsyncMock(
+                            return_value={"success": True, "state": "idle"}
+                        ),
+                    )
+
+                    result = await self.actions.async_play_on_players(
+                        hass,
+                        client,
+                        source=source,
+                        target=target,
+                        entity_ids=["media_player.loa"],
+                        target_platforms={"media_player.loa": "r1_speaker"},
+                        target_device_classes={"media_player.loa": "speaker"},
+                        target_supported_features={"media_player.loa": 516},
+                        item={
+                            "source": source,
+                            "id": target,
+                            "title": "Bai Thu",
+                        },
+                    )
+
+                    self.assertEqual(1, result["target_count"])
+                    self.assertEqual(2, len(recorded_calls))
+                    self.assertIn("extra", recorded_calls[0])
+                    self.assertNotIn("extra", recorded_calls[1])
+                    client.async_stop.assert_not_awaited()
+
+    async def test_unrelated_error_does_not_retry_without_extra(self):
+        recorded_calls = []
+
+        async def fake_async_call(
+            domain, service, service_data=None, *, blocking=False, target=None
+        ):
+            recorded_calls.append(dict(service_data or {}))
+            raise RuntimeError("cast failed")
+
+        hass = types.SimpleNamespace(
+            services=types.SimpleNamespace(async_call=fake_async_call)
+        )
+        with self.assertRaises(RuntimeError):
+            await self.actions.async_play_on_players(
+                hass,
+                self.client,
+                source="youtube",
+                target="dQw4w9WgXcQ",
+                entity_ids=["media_player.loa"],
+                target_platforms={"media_player.loa": "cast"},
+                target_device_classes={"media_player.loa": "speaker"},
+                target_supported_features={"media_player.loa": 516},
+                item={
+                    "source": "youtube",
+                    "kind": "video",
+                    "id": "dQw4w9WgXcQ",
+                    "title": "Bai Thu",
+                },
+            )
+
+        self.assertEqual(1, len(recorded_calls))
+        self.assertIn("extra", recorded_calls[0])
+        self.client.async_stop.assert_awaited_once_with(session_id="s1")
+
+    async def test_multi_speaker_youtube_audio_retry_does_not_mutate_audio_request(self):
+        class Invalid(Exception):
+            pass
+
+        recorded_calls = []
+
+        async def fake_async_call(
+            domain, service, service_data=None, *, blocking=False, target=None
+        ):
+            recorded_calls.append(
+                {
+                    "entity_id": (target or {}).get("entity_id"),
+                    "service_data": dict(service_data or {}),
+                }
+            )
+            if (
+                (target or {}).get("entity_id") == "media_player.loa_1"
+                and "extra" in (service_data or {})
+            ):
+                raise Invalid("extra not allowed")
+
+        hass = types.SimpleNamespace(
+            services=types.SimpleNamespace(async_call=fake_async_call)
+        )
+        result = await self.actions.async_play_on_players(
+            hass,
+            self.client,
+            source="youtube",
+            target="dQw4w9WgXcQ",
+            entity_ids=["media_player.loa_1", "media_player.loa_2"],
+            target_platforms={
+                "media_player.loa_1": "r1_speaker",
+                "media_player.loa_2": "dlna_dmr",
+            },
+            target_device_classes={
+                "media_player.loa_1": "speaker",
+                "media_player.loa_2": "speaker",
+            },
+            target_supported_features={
+                "media_player.loa_1": 516,
+                "media_player.loa_2": 516,
+            },
+            item={
+                "source": "youtube",
+                "kind": "video",
+                "id": "dQw4w9WgXcQ",
+                "title": "Bai Chung",
+                "channel": "Kenh Chung",
+                "thumbnail": "https://img.example/chung.jpg",
+            },
+        )
+
+        self.assertEqual(2, result["target_count"])
+        self.assertEqual([], result["skipped_targets"])
+        self.assertEqual(3, len(recorded_calls))
+        self.assertEqual("media_player.loa_1", recorded_calls[0]["entity_id"])
+        self.assertIn("extra", recorded_calls[0]["service_data"])
+        self.assertEqual("media_player.loa_1", recorded_calls[1]["entity_id"])
+        self.assertNotIn("extra", recorded_calls[1]["service_data"])
+        self.assertEqual("media_player.loa_2", recorded_calls[2]["entity_id"])
+        self.assertIn("extra", recorded_calls[2]["service_data"])
+        self.assertEqual(
+            "Bai Chung", recorded_calls[2]["service_data"]["extra"]["title"]
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
