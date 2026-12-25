@@ -6,6 +6,7 @@ from contextlib import suppress
 from datetime import datetime
 from typing import Any
 
+from homeassistant.components import media_source
 from homeassistant.components.media_player import (
     BrowseMedia,
     DOMAIN as MEDIA_PLAYER_DOMAIN,
@@ -238,6 +239,12 @@ class TriTueYouTubePlayer(YouTubePlayerEntity, MediaPlayerEntity):
         self, media_type: MediaType | str, media_id: str, **kwargs: Any
     ) -> None:
         """Send YouTube media to the web player and selected HA media player."""
+        if media_source.is_media_source_id(media_id):
+            # Mục chọn từ Nguồn phương tiện «YouTube Player» (media_source.py trả về URL YouTube của bài).
+            resolved = await media_source.async_resolve_media(
+                self.hass, media_id, self.entity_id
+            )
+            media_id = resolved.url
         if self.target_entity_id:
             self._target_or_raise()
         try:

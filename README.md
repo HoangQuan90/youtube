@@ -6,7 +6,7 @@ Tìm và phát **YouTube, Zing MP3, video Facebook và link audio trực tiếp*
 (Google Cast, Android TV, tivi webOS, DLNA, ESPHome, mọi `media_player` có `play_media`), hoặc nghe/xem ngay trên điện
 thoại, máy tính. Điều khiển từ **một thẻ Lovelace**. Không cần license key.
 
-Bản hiện tại: tích hợp **0.28.9** · máy phát (add-on) **0.9.9** · chạy trên `amd64` và `aarch64`.
+Bản hiện tại: tích hợp **0.28.10** · máy phát (add-on) **0.9.9** · chạy trên `amd64` và `aarch64`.
 
 ## Ưu điểm và nhược điểm
 
@@ -106,6 +106,7 @@ Mở thẻ, tìm một bài, tích một loa, bấm **nghe**. Không ra tiếng 
 | Xem video ra tivi | Tích tivi → bấm **xem** |
 | Nghe ngay trên điện thoại | Không tích loa nào → bấm **nghe** |
 | Lưu playlist | Dán link playlist YouTube hoặc album Zing → **Lưu cả playlist này** |
+| Chọn bài ngay trong **Media** của HA (không cần thẻ) | Mở loa bất kỳ → **Duyệt phương tiện** → **YouTube Player**: gõ từ khoá vào ô `text.…_tim_kiem` (**Tìm kiếm**) rồi mở **🔍 Kết quả**, bấm bài là loa đó phát; **⚡ Phát nhanh** một chạm phát bài đầu của từ khoá (chưa gõ thì bài vừa phát). Có cả **🕘 Đã phát gần đây** và **📃 Playlist** |
 | Bằng giọng nói | Bật **TriTue Music** trong trợ lý (LLM) của HA: *"Tìm bài …"*, *"Phát số 1 ở phòng khách"*, *"Bài tiếp theo"* |
 
 **Action cho automation** (`tritue_youtube_player.*`, tham số đầy đủ trong **Developer tools → Actions**):

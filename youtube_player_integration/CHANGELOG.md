@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.28.10 - 2026-12-25
+
+### Thêm: «YouTube Player» trong Nguồn phương tiện (Media sources) của Home Assistant
+
+- **Nguồn phương tiện mới (`media_source.py`)**: duyệt phương tiện trên BẤT KỲ loa nào (Cast, DLNA, ESPHome, R1…) hoặc trang **Media** → **YouTube Player**. Bấm một bài là loa đang chọn phát luôn, không phải mở thẻ riêng. Bài phát từ đây vẫn GHI PHIÊN cho loa như `play_on_players` (tự chuyển bài, Next/Stop trên thẻ dùng được).
+- **Ô «Tìm kiếm» (`text`)**: media source của HA không có ô tìm (ô tìm của trình duyệt phương tiện chỉ hỏi chính loa đang chọn), nên gõ từ khoá vào thực thể text **Tìm kiếm** của tích hợp; thư mục **🔍 Kết quả tìm** hiện kết quả của từ khoá đó. Gõ xong là tìm sẵn ở nền, kết quả nhớ 15 phút.
+- **Lối tắt ⚡ Phát nhanh**: mục đầu tiên của nguồn, một chạm phát bài đầu của từ khoá đang gõ; chưa gõ từ khoá thì phát lại bài vừa phát gần nhất.
+- Thêm **🕘 Đã phát gần đây** và **📃 Playlist** (bấm tên playlist để phát cả playlist — theo tuỳ chọn «Phát playlist ngẫu nhiên mặc định» — hoặc mở ra chọn từng bài).
+- «Trình phát» của tích hợp cũng nhận id `media-source://` của nguồn này.
+
 ## 0.28.9 - 2026-12-19
 
 ### Sửa CI «Build YouTube Player» xanh lại (Hassfest & test đầu-cuối HA)
