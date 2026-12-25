@@ -5,6 +5,7 @@ Without this the module-level _SESSION_QUEUES map grows unboundedly
 """
 
 import sys
+import os
 import types
 import unittest
 from pathlib import Path
@@ -61,10 +62,13 @@ class DetachOnStopTests(unittest.IsolatedAsyncioTestCase):
         from custom_components.tritue_youtube_player import queue as q_mod
         from custom_components.tritue_youtube_player import queue_store as qs_mod
 
-        # Store thật của Home Assistant đọc hass.config.config_dir lúc khởi tạo (không chạm đĩa);
+        # Store thật của Home Assistant đọc hass.config.config_dir (HA mới: hass.config.path()) lúc khởi tạo (không chạm đĩa);
         # bản HA giả không cần, bản thật thì cần — nên khai sẵn để test chạy được với cả hai.
         hass = types.SimpleNamespace(
-            data={}, config=types.SimpleNamespace(config_dir="/nonexistent-config-for-test")
+            data={}, config=types.SimpleNamespace(
+                config_dir="/nonexistent-config-for-test",
+                path=lambda *p: os.path.join("/nonexistent-config-for-test", *p),
+            )
         )
         store = qs_mod.QueueStore(hass)
         doc = q_mod.normalize_document(

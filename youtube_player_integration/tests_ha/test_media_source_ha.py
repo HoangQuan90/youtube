@@ -3,6 +3,8 @@
 Chạy trên Home Assistant thật + add-on thật (như test_sessions_ha.py): từ khoá gõ vào ô tìm của trình duyệt
 phương tiện hoặc text «Tìm kiếm»; bấm một bài → loa nhận luồng của add-on và có phiên riêng.
 """
+import pytest
+
 from homeassistant.components import media_source
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -89,7 +91,9 @@ async def test_tro_choi_tu_trinh_phat_cua_tich_hop(hass, addon_server):
 
 
 async def test_o_tim_cua_trinh_duyet_phuong_tien(hass, addon_server, hass_ws_client):
-    """Gõ vào ô tìm của trình duyệt phương tiện → kết quả ngay; loa chỉ nhận `audio/` không bị ẩn bài nào."""
+    """Gõ vào ô tìm của trình duyệt phương tiện → kết quả ngay, «Phát nhanh» theo từ khoá đó."""
+    if not hasattr(media_source.MediaSource, "async_search_media"):
+        pytest.skip("HA cũ hơn 2026.8 chưa có ô tìm cho Nguồn phương tiện")
     entry, _calls, _o_tim = await _chuan_bi(hass, addon_server)
     ws = await hass_ws_client(hass)
     for noi in (GOC, f"{GOC}/{entry.entry_id}/search"):
@@ -100,13 +104,21 @@ async def test_o_tim_cua_trinh_duyet_phuong_tien(hass, addon_server, hass_ws_cli
         assert tra_loi["success"], tra_loi
         assert [b["title"] for b in tra_loi["result"]["result"]] == ["Bai 1 — Kenh", "Bai 2 — Kenh", "Bai 3 — Kenh"]
         assert all(b["can_play"] for b in tra_loi["result"]["result"])
+    goc = await media_source.async_browse_media(hass, GOC)
+    assert goc.children[0].title == "⚡ Phát nhanh: Bai 1 — Kenh"
+
+
+async def test_loa_chi_nhan_audio_khong_bi_an_bai(hass, addon_server):
+    """R1, DLNA… chỉ giữ mục `audio/`: Phát nhanh và từng bài không được bị ẩn (chạy trên mọi bản HA)."""
+    entry, _calls, _o_tim = await _chuan_bi(hass, addon_server)
+    tim_kiem.dat_tu_khoa(entry.entry_id, "trót tin")
 
     def chi_am_thanh(item):
         return item.media_content_type.startswith("audio/")   # như dlna_dmr, r1_speaker
 
     goc = await media_source.async_browse_media(hass, GOC, content_filter=chi_am_thanh)
     assert goc.not_shown == 0
-    assert goc.children[0].title == "⚡ Phát nhanh: Bai 1 — Kenh"
+    assert goc.children[0].title.startswith("⚡ Phát nhanh")
     ket_qua = await media_source.async_browse_media(
         hass, f"{GOC}/{entry.entry_id}/search", content_filter=chi_am_thanh
     )

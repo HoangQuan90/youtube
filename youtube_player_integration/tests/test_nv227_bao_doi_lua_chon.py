@@ -21,6 +21,7 @@ Nguyên tắc sửa: MỌI thay đổi kho playlist/queue đi qua MỘT điểm 
 
 import base64
 import json
+import os
 import types
 import unittest
 import zlib
@@ -164,9 +165,12 @@ class DuongQueueTests(unittest.IsolatedAsyncioTestCase):
     """Kho queue đổi qua QueueStore (thẻ, Assist, phát nhạc) — điểm báo đổi duy nhất phải nằm ở kho."""
 
     def _store(self):
-        # hass tối thiểu (Store thật của HA đọc config_dir lúc khởi tạo) + kho lưu trong bộ nhớ:
+        # hass tối thiểu (Store thật của HA đọc config_dir / config.path() lúc khởi tạo) + kho lưu trong bộ nhớ:
         # chạy được cả với HA giả lẫn HA thật (CI cài HA thật rồi chạy `unittest discover`).
-        hass = types.SimpleNamespace(data={}, config=types.SimpleNamespace(config_dir="/nonexistent-config-for-test"))
+        hass = types.SimpleNamespace(data={}, config=types.SimpleNamespace(
+                config_dir="/nonexistent-config-for-test",
+                path=lambda *p: os.path.join("/nonexistent-config-for-test", *p),
+            ))
         store = QueueStore(hass)
         store._store = _KhoTrongBoNho()
         return hass, store

@@ -2,6 +2,7 @@
 
 import importlib
 import sys
+import os
 import types
 import unittest
 from pathlib import Path
@@ -33,7 +34,9 @@ class AssistLLMAPITests(unittest.IsolatedAsyncioTestCase):
 
         self.hass = types.SimpleNamespace(
             data={},
-            config=types.SimpleNamespace(config_dir="/tmp"),
+            config=types.SimpleNamespace(
+                config_dir="/tmp", path=lambda *p: os.path.join("/tmp", *p)
+            ),
             config_entries=types.SimpleNamespace(
                 async_entries=lambda domain: [self.entry]
             ),
