@@ -212,7 +212,7 @@ async def test_assist_tim_10_bai_chon_loa_phat_va_dieu_khien(hass, addon_server)
     async def call(tool, **args):
         result = await api.async_call_tool(llm.ToolInput(tool_name=tool, tool_args=args))
         await hass.async_block_till_done()
-        return result
+        return getattr(result, "data", result)   # HA mới bọc trong llm.ToolResult, HA cũ trả thẳng dict
 
     found = await call("tim_nhac", tu_khoa="trót tin")
     assert [r["so"] for r in found["ket_qua"]] == [1, 2, 3] and found["ket_qua"][1]["ten"] == "Bai 2"
