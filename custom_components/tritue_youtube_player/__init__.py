@@ -22,7 +22,7 @@ from .services import async_register_services
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 #: Máy phát im liền ngần này giây (3 lượt hỏi 5 s) mới dừng loa — một lượt mạng chớp không được cắt nhạc.
 IM_DUNG_LOA_GIAY = 15
-PLATFORMS: list[Platform] = [Platform.MEDIA_PLAYER, Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.MEDIA_PLAYER, Platform.SENSOR, Platform.TEXT]
 
 
 async def async_setup(hass: HomeAssistant, _config: dict) -> bool:

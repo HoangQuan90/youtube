@@ -66,6 +66,11 @@
       "history_count": {
         "name": "Số mục lịch sử"
       }
+    },
+    "text": {
+      "search": {
+        "name": "Tìm kiếm"
+      }
     }
   },
   "exceptions": {
