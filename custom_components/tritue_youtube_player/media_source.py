@@ -1,8 +1,9 @@
 """«YouTube Player» trong Nguồn phương tiện (Media sources) của Home Assistant.
 
 Duyệt phương tiện trên BẤT KỲ loa nào (Cast, DLNA, ESPHome, R1…) → Nguồn phương tiện → YouTube Player:
-- ⚡ Phát nhanh: một chạm phát bài đầu của từ khoá đang gõ trong ô «Tìm kiếm» (chưa gõ thì bài vừa phát gần nhất);
-- 🔍 Kết quả tìm kiếm cho từ khoá ở ô «Tìm kiếm» (media source không có ô tìm riêng — xem tim_kiem.py);
+- ô tìm của chính trình duyệt phương tiện (`can_search`, HA 2026.8+): gõ tên bài, Enter, kết quả hiện ngay bên dưới;
+- ⚡ Phát nhanh: một chạm phát bài đầu của từ khoá vừa tìm (chưa tìm thì bài vừa phát gần nhất);
+- 🔍 Tìm bài hát: cũng ô tìm đó, kèm kết quả của lần tìm gần nhất (từ khoá có thể đặt qua ô text «Tìm kiếm»);
 - 🕘 Đã phát gần đây; 📃 Playlist trong kho (phát cả playlist hoặc từng bài).
 
 Bấm một bài thì Home Assistant gọi `play_media` của loa đang chọn với id `media-source://…`, loa hỏi lại
@@ -18,7 +19,13 @@ from collections.abc import Mapping
 from contextlib import suppress
 from typing import Any
 
-from homeassistant.components.media_player import MediaClass, MediaType
+from homeassistant.components.media_player import (
+    BrowseError,
+    MediaClass,
+    MediaType,
+    SearchMedia,
+    SearchMediaQuery,
+)
 from homeassistant.components.media_source import (
     BrowseMediaSource,
     MediaSource,
@@ -28,7 +35,6 @@ from homeassistant.components.media_source import (
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er
 
 from . import lenh_cua_minh, tim_kiem
 from .actions import speaker_base_url
@@ -42,6 +48,10 @@ from .sessions import controller_id, detach_session_queue, item_target
 TEN_NGUON = "YouTube Player"
 #: Số bài «Đã phát gần đây» hiện trong thư mục.
 SO_LICH_SU = 50
+#: Kiểu khai cho từng bài khi duyệt. Phải là `audio/…`: DLNA, Cast, ESPHome, R1… chỉ giữ mục `audio/` và ẨN `music`.
+KIEU_BAI = "audio/mpeg"
+#: Ô text «Tìm kiếm» chỉ chứa được chừng này ký tự (text.py); link dài hơn vẫn tìm được nhưng không ghi vào ô.
+TU_KHOA_TOI_DA = 120
 
 
 async def async_get_media_source(hass: HomeAssistant) -> YouTubeMediaSource:
@@ -114,9 +124,6 @@ class YouTubeMediaSource(MediaSource):
                 return entry
         raise Unresolvable("Máy phát YouTube Player chưa sẵn sàng")
 
-    def _o_tim_kiem(self, entry: Any) -> str | None:
-        return er.async_get(self.hass).async_get_entity_id("text", DOMAIN, f"{entry.entry_id}_search")
-
     # ---------- duyệt ----------
 
     async def async_browse_media(self, item: MediaSourceItem) -> BrowseMediaSource:
@@ -163,39 +170,41 @@ class YouTubeMediaSource(MediaSource):
                 domain=DOMAIN,
                 identifier=f"{eid}/quick",
                 media_class=MediaClass.TRACK,
-                media_content_type=MediaType.MUSIC,
+                media_content_type=KIEU_BAI,
                 title=nhanh,
                 can_play=True,
                 can_expand=False,
                 thumbnail=(str(san[0].get("thumbnail") or "") or None) if san else None,
             )
         ]
-        if q:
-            children.append(self._thu_muc(f"{eid}/search", f"🔍 Kết quả tìm: «{q}»", None,
-                                          media_class=MediaClass.DIRECTORY))
-        else:
-            o_tim = self._o_tim_kiem(entry) or "ô Tìm kiếm của YouTube Player"
-            children.append(
-                BrowseMediaSource(
-                    domain=DOMAIN,
-                    identifier=f"{eid}/search",
-                    media_class=MediaClass.DIRECTORY,
-                    media_content_type="",
-                    title=f"🔍 Gõ từ khoá vào {o_tim} rồi mở lại mục này",
-                    can_play=False,
-                    can_expand=True,
-                )
-            )
+        children.append(self._thu_muc(f"{eid}/search", f"🔍 Kết quả tìm: «{q}»" if q else "🔍 Tìm bài hát", None))
         children.append(self._thu_muc(f"{eid}/history", "🕘 Đã phát gần đây", None))
         children.append(self._thu_muc(f"{eid}/playlists", "📃 Playlist", None))
         title = TEN_NGUON if identifier is None else entry.title
-        return self._thu_muc(identifier, title, children, media_class=MediaClass.APP)
+        return self._thu_muc(identifier, title, children, media_class=MediaClass.APP, can_search=True)
 
     async def _async_ket_qua(self, entry: Any) -> BrowseMediaSource:
         q = tim_kiem.tu_khoa(entry.entry_id)
         items = await tim_kiem.async_tim(entry.runtime_data.client, entry.entry_id, q) if q else []
-        title = f"🔍 «{q}»" if q else "🔍 Chưa có từ khoá"
-        return self._thu_muc(f"{entry.entry_id}/search", title, [self._bai(entry, i) for i in items])
+        title = f"🔍 «{q}»" if q else "🔍 Tìm bài hát"
+        return self._thu_muc(f"{entry.entry_id}/search", title, [self._bai(entry, i) for i in items], can_search=True)
+
+    async def async_search_media(self, item: MediaSourceItem, query: SearchMediaQuery) -> SearchMedia:
+        """Search box of the media browser: songs for the typed words, listed right below the box."""
+        entry_id = (item.identifier or "").partition("/")[0]
+        entries = [e for e in self._cac_may() if not entry_id or e.entry_id == entry_id]
+        if len(entries) != 1:
+            raise BrowseError("Mở một máy phát YouTube Player đang chạy rồi tìm")
+        entry = entries[0]
+        q = tim_kiem.chuan_hoa(query.search_query)
+        try:
+            items = await tim_kiem.async_tim(entry.runtime_data.client, entry.entry_id, q)
+        except YouTubePlayerApiError as error:
+            raise BrowseError(f"Máy phát YouTube Player không tìm được: {error}") from error
+        if q and len(q) <= TU_KHOA_TOI_DA:
+            # «Phát nhanh» và mục 🔍 theo từ khoá vừa tìm.
+            tim_kiem.dat_tu_khoa(entry.entry_id, q)
+        return SearchMedia(result=[self._bai(entry, i) for i in items])
 
     async def _async_lich_su(self, entry: Any) -> BrowseMediaSource:
         payload = await entry.runtime_data.client.async_history()
@@ -252,7 +261,7 @@ class YouTubeMediaSource(MediaSource):
             domain=DOMAIN,
             identifier=f"{entry.entry_id}/play/{ma_bai(item)}",
             media_class=MediaClass.TRACK,
-            media_content_type=MediaType.MUSIC,
+            media_content_type=KIEU_BAI,
             title=ten_bai(item),
             can_play=True,
             can_expand=False,
@@ -269,6 +278,7 @@ class YouTubeMediaSource(MediaSource):
         children_media_class: MediaClass = MediaClass.TRACK,
         thumbnail: str | None = None,
         can_play: bool = False,
+        can_search: bool = False,
     ) -> BrowseMediaSource:
         return BrowseMediaSource(
             domain=DOMAIN,
@@ -281,6 +291,7 @@ class YouTubeMediaSource(MediaSource):
             children=children,
             children_media_class=children_media_class,
             thumbnail=thumbnail,
+            can_search=can_search,
         )
 
     # ---------- phát ----------

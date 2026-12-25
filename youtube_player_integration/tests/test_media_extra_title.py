@@ -695,7 +695,7 @@ class MediaExtraTitleTests(unittest.IsolatedAsyncioTestCase):
 class ManifestVersionTests(unittest.TestCase):
     def test_manifest_version_is_0_28_10(self):
         manifest = json.loads((COMPONENT_DIR / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "0.28.10")
+        self.assertEqual(manifest["version"], "0.28.11")
 
 
 if __name__ == "__main__":

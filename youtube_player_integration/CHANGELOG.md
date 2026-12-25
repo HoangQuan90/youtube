@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.11 - 2026-12-25
+
+### Tìm bài hát ngay trong Nguồn phương tiện
+
+- **Ô tìm ngay trong «YouTube Player»**: dùng ô tìm có sẵn của trình duyệt phương tiện (HA 2026.8 trở lên) — gõ tên bài, Enter, kết quả hiện ngay bên dưới. Không còn phải sang ô text **Tìm kiếm**; ô đó vẫn giữ cho automation.
+- **Sửa: bài lẻ bị ẩn trên loa chỉ nhận `audio/…` (R1, DLNA…)** — «1 mục không tương thích… đã bị ẩn»: ⚡ Phát nhanh, kết quả tìm, lịch sử và từng bài trong playlist nay khai `audio/mpeg` nên hiện đủ.
+
 ## 0.28.10 - 2026-12-25
 
 ### Thêm: «YouTube Player» trong Nguồn phương tiện (Media sources) của Home Assistant

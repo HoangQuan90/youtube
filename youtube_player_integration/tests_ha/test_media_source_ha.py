@@ -1,7 +1,7 @@
 """«YouTube Player» trong Nguồn phương tiện: duyệt, tìm theo ô Tìm kiếm, Phát nhanh và phát ra loa đang chọn.
 
-Chạy trên Home Assistant thật + add-on thật (như test_sessions_ha.py): media source không có ô tìm riêng,
-nên từ khoá gõ vào text «Tìm kiếm»; bấm một bài → loa nhận luồng của add-on và có phiên riêng.
+Chạy trên Home Assistant thật + add-on thật (như test_sessions_ha.py): từ khoá gõ vào ô tìm của trình duyệt
+phương tiện hoặc text «Tìm kiếm»; bấm một bài → loa nhận luồng của add-on và có phiên riêng.
 """
 from homeassistant.components import media_source
 from homeassistant.helpers import entity_registry as er
@@ -38,11 +38,11 @@ async def test_nguon_phuong_tien_tim_va_phat_ra_loa(hass, addon_server):
     sources = await media_source.async_browse_media(hass, "media-source://")
     assert "YouTube Player" in [c.title for c in sources.children]
 
-    # Chưa gõ từ khoá: mục hướng dẫn chỉ đúng ô Tìm kiếm, Phát nhanh = bài vừa phát.
+    # Chưa gõ từ khoá: có ô tìm, Phát nhanh = bài vừa phát.
     goc = await media_source.async_browse_media(hass, GOC)
     titles = [c.title for c in goc.children]
     assert titles[0] == "⚡ Phát nhanh: bài vừa phát gần nhất"
-    assert any(o_tim in t for t in titles)
+    assert goc.can_search and "🔍 Tìm bài hát" in titles
     assert "🕘 Đã phát gần đây" in titles and "📃 Playlist" in titles
 
     # Gõ từ khoá vào ô Tìm kiếm → thư mục kết quả.
@@ -86,3 +86,28 @@ async def test_tro_choi_tu_trinh_phat_cua_tich_hop(hass, addon_server):
     player = er.async_get(hass).async_get_entity_id("media_player", DOMAIN, f"{entry.entry_id}_player")
     phat = await media_source.async_resolve_media(hass, ket_qua.children[0].media_content_id, player)
     assert phat.url == KET_QUA[0]["url"]
+
+
+async def test_o_tim_cua_trinh_duyet_phuong_tien(hass, addon_server, hass_ws_client):
+    """Gõ vào ô tìm của trình duyệt phương tiện → kết quả ngay; loa chỉ nhận `audio/` không bị ẩn bài nào."""
+    entry, _calls, _o_tim = await _chuan_bi(hass, addon_server)
+    ws = await hass_ws_client(hass)
+    for noi in (GOC, f"{GOC}/{entry.entry_id}/search"):
+        await ws.send_json_auto_id(
+            {"type": "media_source/search_media", "media_content_id": noi, "search_query": " trót  tin "}
+        )
+        tra_loi = await ws.receive_json()
+        assert tra_loi["success"], tra_loi
+        assert [b["title"] for b in tra_loi["result"]["result"]] == ["Bai 1 — Kenh", "Bai 2 — Kenh", "Bai 3 — Kenh"]
+        assert all(b["can_play"] for b in tra_loi["result"]["result"])
+
+    def chi_am_thanh(item):
+        return item.media_content_type.startswith("audio/")   # như dlna_dmr, r1_speaker
+
+    goc = await media_source.async_browse_media(hass, GOC, content_filter=chi_am_thanh)
+    assert goc.not_shown == 0
+    assert goc.children[0].title == "⚡ Phát nhanh: Bai 1 — Kenh"
+    ket_qua = await media_source.async_browse_media(
+        hass, f"{GOC}/{entry.entry_id}/search", content_filter=chi_am_thanh
+    )
+    assert ket_qua.can_search and ket_qua.not_shown == 0 and len(ket_qua.children) == 3

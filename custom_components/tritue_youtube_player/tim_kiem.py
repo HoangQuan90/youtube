@@ -1,8 +1,7 @@
 """Từ khoá tìm kiếm cho Nguồn phương tiện (media source) và bộ nhớ đệm kết quả.
 
-Media source của Home Assistant KHÔNG có ô tìm kiếm (ô tìm của trình duyệt phương tiện chỉ gọi
-`search_media` của chính loa đang chọn — loa Cast/DLNA… không biết YouTube). Nên từ khoá được gõ vào ô
-`text` «Tìm kiếm» của tích hợp, còn media source đọc từ khoá ở đây để dựng thư mục kết quả và mục «Phát nhanh».
+Từ khoá đến từ ô tìm của trình duyệt phương tiện (`async_search_media`, HA 2026.8+) hoặc ô `text` «Tìm kiếm»
+của tích hợp (cho automation, HA cũ hơn); media source đọc ở đây để dựng thư mục kết quả và mục «Phát nhanh».
 
 Không import Home Assistant để chạy được trong test đơn vị.
 """
