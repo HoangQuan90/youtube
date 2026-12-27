@@ -14,7 +14,7 @@ PAGE = """<!doctype html><meta charset="utf-8"><body><pre id="out">chưa chạy<
 <script>(async () => {
 const ENT = "media_player.yt", R1 = "media_player.r1", BEP = "media_player.bep";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function dung({ chon, phien = [], r1, hang = null, bam = [] }) {
+async function dung({ chon, phien = [], r1, hang = null, bam = [], an = [] }) {
   localStorage.clear();
   const goi = [];
   const states = {
@@ -30,6 +30,7 @@ async function dung({ chon, phien = [], r1, hang = null, bam = [] }) {
   const c = document.createElement("tritue-youtube-player-card"); document.body.appendChild(c);
   c.setConfig({ entity: ENT }); c.hass = hass; await sleep(200);
   c._manualSelection = true; c._selectedPlayers = new Set(chon); c._lastTicked = chon[chon.length - 1] || null;
+  c._hiddenPlayers = new Set(an);
   if (hang) c._queueLists[c._queueKey()] = hang;
   c.hass = { ...hass, states: { ...states } }; c._syncNowPlaying(); c._updateTransportState(); c._updateProgress(); await sleep(100);
   const q = (x) => c.shadowRoot.querySelector(x);
@@ -37,6 +38,8 @@ async function dung({ chon, phien = [], r1, hang = null, bam = [] }) {
   const r = { ten: q(".nghe-ten").textContent, phu: q(".nghe-phu").textContent, nguon: q(".nghe-nguon").textContent, bia: q(".nghe-bia img").src,
     ke: !q(".next").disabled, truoc: !q(".previous").disabled, dungNut: !q(".stop").disabled, nghe: !q(".device-sound").hidden, thanh: !q(".progress").hidden };
   for (const b of bam) { if (b === "stop") await c._stop(); else if (b === "pp") await c._transport("media_play_pause"); else await c._skip(b); }
+  // Đang nghe một bài trên chính máy này (tạm dừng) trong lúc loa nhận cast.
+  __may.item = { id: "x", source: "youtube" }; r.kieuKhiNgheMay = c._progressState().kieu; __may.item = null;
   r.goi = goi; c.remove();
   return r;
 }
@@ -49,7 +52,9 @@ const kq = {
   cast: await dung({ chon: [R1], r1: cast, hang, bam: [1, -1, "pp", "stop"] }),
   khongChon: await dung({ chon: [], r1: cast }),
   haiLoa: await dung({ chon: [R1, BEP], r1: cast, phien: [pBep], bam: [1] }),
-  haiLoaR1Cuoi: await dung({ chon: [BEP, R1], r1: cast, phien: [pBep], bam: [1] }),
+  haiLoaR1Cuoi: await dung({ chon: [BEP, R1], r1: cast, phien: [pBep], bam: [1, "pp"] }),
+  haiLoaBepCuoi: await dung({ chon: [R1, BEP], r1: cast, phien: [pBep], bam: ["pp"] }),
+  an: await dung({ chon: [], r1: cast, an: [R1] }),
   dlna: await dung({ chon: [R1], r1: { nguon_ngoai: "dlna" } }),
   thuong: await dung({ chon: [R1], r1: { media_title: "Dai VOV" } }),
 };
@@ -63,7 +68,12 @@ class CastTests(unittest.TestCase):
     def setUpClass(cls):
         with tempfile.TemporaryDirectory() as tmp:
             page = Path(tmp) / "cast.html"
-            page.write_text(PAGE.replace("@CARD@", CARD.as_uri()), encoding="utf-8")
+            # Bản sao của thẻ, mở thêm bộ phát trên máy (nằm trong phạm vi kín) cho trang thử.
+            the, moc = CARD.read_text(encoding="utf-8"), "const YOUTUBE_SUGGESTED_CATEGORIES"
+            assert the.count(moc) == 1
+            ban_sao = Path(tmp) / "the.js"
+            ban_sao.write_text(the.replace(moc, "window.__may = deviceAudio;\n" + moc), encoding="utf-8")
+            page.write_text(PAGE.replace("@CARD@", ban_sao.as_uri()), encoding="utf-8")
             done = subprocess.run(
                 [CHROME, "--headless=new", "--no-sandbox", "--disable-gpu", "--allow-file-access-from-files",
                  f"--user-data-dir={tmp}/hs", "--virtual-time-budget=20000", "--dump-dom", page.as_uri()],
@@ -92,7 +102,16 @@ class CastTests(unittest.TestCase):
         self.assertEqual("Bai HA", self.kq["haiLoa"]["ten"])
         self.assertEqual("tritue_youtube_player.skip", self.kq["haiLoa"]["goi"][0][0])
         self.assertEqual("Bai cast", self.kq["haiLoaR1Cuoi"]["ten"])
-        self.assertEqual("media_player.media_next_track", self.kq["haiLoaR1Cuoi"]["goi"][0][0])
+        self.assertEqual([["media_player." + s, {"entity_id": ["media_player.r1"]}] for s in ("media_next_track", "media_play_pause")],
+                         self.kq["haiLoaR1Cuoi"]["goi"])      # Tạm dừng không đụng tới Bếp
+        self.assertEqual({"media_player.r1", "media_player.bep"}, set(self.kq["haiLoaBepCuoi"]["goi"][0][1]["entity_id"]))
+
+    def test_dang_nghe_tren_may_thi_thanh_tua_khong_theo_nhac_cast(self):
+        self.assertEqual("may", self.kq["cast"]["kieuKhiNgheMay"])
+        self.assertEqual("may", self.kq["khongChon"]["kieuKhiNgheMay"])
+
+    def test_loa_da_an_khong_tu_hien_lai(self):
+        self.assertEqual("Chưa phát bài nào", self.kq["an"]["ten"])
 
     def test_nguon_dlna_khac_khong_co_nut_chuyen_bai(self):
         r = self.kq["dlna"]

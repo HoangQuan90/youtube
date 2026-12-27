@@ -43,7 +43,7 @@ from .api import YouTubePlayerApiError
 from .const import CONF_SHUFFLE_PLAYLIST_DEFAULT, DOMAIN, LOGGER
 from .playback import build_direct_audio_request, build_media_extra, build_stream_request
 from .queue import attach_session_shuffle, build_shuffle_queue, detach_session_shuffle
-from .services import _virtual_players
+from .services import _virtual_players, async_cho_nhuong_xong
 from .sessions import controller_id, detach_session_queue, item_target
 
 TEN_NGUON = "YouTube Player"
@@ -411,14 +411,16 @@ class YouTubeMediaSource(MediaSource):
         if loa:
             # Ghi phiên cho loa (loa rời phiên cũ nếu có) — tự chuyển bài, Next/Stop trên thẻ dùng phiên này.
             lenh_cua_minh.danh_dau([loa])
-            recorded = await client.async_update_session(
-                source,
-                target,
-                [loa],
-                media_content_type=req["media_content_type"],
-                controller=controller_id(entry.entry_id),
-                playlist_id=playlist_id,
-            )
+            with lenh_cua_minh.dang_gui([loa]):
+                await async_cho_nhuong_xong(self.hass, entry)
+                recorded = await client.async_update_session(
+                    source,
+                    target,
+                    [loa],
+                    media_content_type=req["media_content_type"],
+                    controller=controller_id(entry.entry_id),
+                    playlist_id=playlist_id,
+                )
             phien = recorded.get("session") or {}
             sid = phien.get("session_id")
             if sid:

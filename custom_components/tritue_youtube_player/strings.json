@@ -92,6 +92,9 @@
     "invalid_target_entities": {
       "message": "Select between 1 and 16 physical media players."
     },
+    "public_base_url_required": {
+      "message": "The player server does not know which address speakers can reach. Set the public URL in the add-on, or a local network URL in Home Assistant."
+    },
     "playback_error": {
       "message": "The source could not prepare this item for playback."
     },

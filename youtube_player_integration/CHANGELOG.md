@@ -5,7 +5,11 @@
 ### Action `get_stream`: loa R1 nhận Cast từ app YouTube không cần tube2upnp
 
 - **Action mới `get_stream`**: đưa mã video, nhận lại luồng nhạc tạm thời, không phát và không tạo phiên. `r1_speaker` dùng nó khi điện thoại cast từ app YouTube, nên Home Assistant không phải tự chạy yt-dlp.
-- Add-on 0.9.10 trả kèm tên bài, ca sĩ, ảnh bìa, thời lượng. Add-on cũ hơn vẫn phát được nhưng thẻ không có tên bài.
+- Add-on 0.9.10 trả kèm tên bài, ca sĩ, ảnh bìa, thời lượng. Add-on cũ hơn vẫn phát được; khi đó `r1_speaker` tự hỏi YouTube tên bài và ảnh.
+- `get_stream` báo đúng lỗi khi máy phát chưa biết địa chỉ cho loa, thay vì báo mã bài sai.
+- **Sửa nhường loa khi phát nhiều loa**: cast ra loa bất kỳ của phiên là loa đó rời phiên, không chỉ loa đầu; cast xong bài kế không phát đè lên nó.
+- **Sửa: chọn bài ngay sau khi điện thoại cast tới có thể làm mất phiên vừa tạo**, nhạc phát nhưng không tự sang bài.
+- **Thẻ**: Tạm dừng khi đang hiện nhạc cast chỉ tác động loa đang cast; loa đã ẩn không tự hiện lại vì đang nhận cast; thanh tua khi nghe trên máy này không lấy giây của nhạc cast.
 
 ## 0.28.13 - 2026-12-27
 

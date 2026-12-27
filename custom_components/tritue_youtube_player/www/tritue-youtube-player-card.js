@@ -4268,9 +4268,13 @@ class TriTueYouTubePlayerCard extends HTMLElement {
       volume_set: 4,
     };
     // Nothing selected: the buttons act on the latest session's speakers.
-    const candidates = this._selectedPlayers.size
-      ? [...this._selectedPlayers]
-      : this._dangXem()?.output_entity_ids || [];
+    // A phone cast on show: pause it alone, like Next and Stop, not the other ticked speakers.
+    const cast = service === "media_play_pause" ? this._castDangXem() : null;
+    const candidates = cast
+      ? cast.output_entity_ids
+      : this._selectedPlayers.size
+        ? [...this._selectedPlayers]
+        : this._dangXem()?.output_entity_ids || [];
     return candidates.filter((entityId) => {
       const state = this._hass?.states?.[entityId];
       if (!state || state.state === "unavailable") return false;
@@ -4343,7 +4347,7 @@ class TriTueYouTubePlayerCard extends HTMLElement {
     const phien = this._focusedSession();
     if (phien) return phien;
     for (const id of chon.size ? chon : Object.keys(this._hass?.states || {})) {
-      const cast = id.startsWith("media_player.") ? this._castTrenLoa(id) : null;
+      const cast = id.startsWith("media_player.") && !this._hiddenPlayers.has(id) ? this._castTrenLoa(id) : null;
       if (cast) return cast;
     }
     return null;
@@ -4387,7 +4391,8 @@ class TriTueYouTubePlayerCard extends HTMLElement {
        "thanh tiến trình nhạc thấy đứng yên 1 chỗ khi phát nhạc ra cam" — nghe bằng loa, tiếng trên máy tạm
        dừng / tắt mà thanh vẫn đọc giây của nó nên đứng im trong khi loa đang phát. */
     const amMay = deviceAudio.item ? deviceAudio.real() : null;
-    const coLoa = (this._dangXem()?.output_entity_ids || []).length > 0;
+    const xem = this._dangXem();
+    const coLoa = !!xem && !xem.cast && xem.output_entity_ids.length > 0;
     if (deviceAudio.item && ((amMay && !amMay.paused) || !coLoa)) {
       const heard = deviceAudio.position();
       return { kieu: "may", viTri: heard ? heard.time : null, tong: heard?.duration || 0 };
