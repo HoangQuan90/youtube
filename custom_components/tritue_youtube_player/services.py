@@ -19,7 +19,7 @@ except ImportError:  # môi trường test stub tối thiểu
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
-from .actions import async_play_on_players
+from .actions import async_play_on_players, speaker_base_url
 from .dung_loa import async_dung_chac, async_dung_loa_luong
 from .api import InvalidTargetError, YouTubePlayerApiError
 from . import dong_bo, lenh_cua_minh, tim_kiem
@@ -33,6 +33,7 @@ from .const import (
     CONF_TARGET,
     CONF_VOLUME_LEVEL,
     DOMAIN,
+    SERVICE_GET_STREAM,
     SERVICE_LIST_PLAYLISTS,
     SERVICE_PLAY_ON_PLAYERS,
     SERVICE_PLAY_PLAYLIST,
@@ -122,6 +123,13 @@ PLAY_QUEUE_SCHEMA = vol.Schema(
 )
 LIST_PLAYLISTS_SCHEMA = vol.Schema({vol.Optional(CONF_ENTRY_ID): cv.string})
 RECENT_SEARCHING_PLAYLIST_SCHEMA = vol.Schema({vol.Optional(CONF_ENTRY_ID): cv.string})
+GET_STREAM_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_ENTRY_ID): cv.string,
+        vol.Optional(CONF_SOURCE, default="youtube"): vol.In(["youtube", "zing", "facebook"]),
+        vol.Required(CONF_TARGET): cv.string,
+    }
+)
 SKIP_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_ENTRY_ID): cv.string,
@@ -473,6 +481,24 @@ async def _async_handle_list_playlists(
     return {"playlists": format_playlist_summaries(playlists)}
 
 
+async def _async_handle_get_stream(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Luồng nhạc của một bài, KHÔNG phát và KHÔNG ghi phiên: bên gọi tự phát và tự giữ hàng đợi (loa R1 nhận Cast YouTube)."""
+    entry = _resolve_entry_or_raise(hass, call.data.get(CONF_ENTRY_ID))
+    client = entry.runtime_data.client
+    try:
+        stream = await client.async_create_stream(
+            call.data[CONF_SOURCE], call.data[CONF_TARGET], public_base_url=speaker_base_url(hass, client)
+        )
+    except InvalidTargetError as err:
+        raise _validation_error("invalid_target") from err
+    except YouTubePlayerApiError as err:
+        raise _validation_error("playback_error") from err
+    if not stream.get("stream_url"):
+        raise _validation_error("playback_error")
+    khoa = ("stream_url", "media_content_type", "expires_in", "duration", "title", "artist", "thumbnail")
+    return {k: stream[k] for k in khoa if stream.get(k) is not None}
+
+
 async def _async_handle_recent_searching_playlist(
     hass: HomeAssistant, call: ServiceCall
 ) -> ServiceResponse:
@@ -698,6 +724,9 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def handle_recent_searching_playlist(call: ServiceCall) -> ServiceResponse:
         return await _async_handle_recent_searching_playlist(hass, call)
 
+    async def handle_get_stream(call: ServiceCall) -> ServiceResponse:
+        return await _async_handle_get_stream(hass, call)
+
     async def handle_skip(call: ServiceCall) -> None:
         entry = _loaded_entry_or_raise(hass, call.data[CONF_ENTRY_ID])
         await async_skip(hass, entry, call.data.get(CONF_SESSION_ID), call.data[CONF_STEP])
@@ -740,6 +769,13 @@ def async_register_services(hass: HomeAssistant) -> None:
         SERVICE_RECENT_SEARCHING_PLAYLIST,
         handle_recent_searching_playlist,
         schema=RECENT_SEARCHING_PLAYLIST_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_STREAM,
+        handle_get_stream,
+        schema=GET_STREAM_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(DOMAIN, SERVICE_SKIP, handle_skip, schema=SKIP_SCHEMA)

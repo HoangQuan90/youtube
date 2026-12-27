@@ -187,6 +187,22 @@ class YouTubeAudioResolverTests(unittest.TestCase):
         self.assertEqual("audio/mp4", result["content_type"])
         self.assertEqual({"User-Agent": "yt-dlp-client"}, result["headers"])
 
+    def test_resolver_returns_the_song_details(self):
+        info = {
+            "url": "https://rr1---sn-xyz.googlevideo.com/videoplayback", "ext": "m4a",
+            "title": "Nơi này có anh", "channel": "Sơn Tùng M-TP - Topic", "duration": 260,
+            "thumbnail": "https://i.ytimg.com/vi/x/hq.jpg",
+        }
+        result = self.streaming.resolve_youtube_audio("dQw4w9WgXcQ", extractor=self._extractor(info))
+        self.assertEqual(
+            ("Nơi này có anh", "Sơn Tùng M-TP", "https://i.ytimg.com/vi/x/hq.jpg", 260),
+            tuple(result[k] for k in ("title", "artist", "thumbnail", "duration")),
+        )
+        # Bài trực tiếp / thiếu dữ liệu: vắng khoá, không trả giá trị rỗng.
+        info = {"url": info["url"], "ext": "m4a", "duration": None}
+        result = self.streaming.resolve_youtube_audio("dQw4w9WgXcQ", extractor=self._extractor(info))
+        self.assertFalse({"title", "artist", "thumbnail", "duration"} & set(result))
+
     def test_resolver_maps_webm_opus_to_its_content_type(self):
         info = {
             "url": "https://rr1---sn-xyz.googlevideo.com/videoplayback",

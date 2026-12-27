@@ -203,6 +203,34 @@ recent_searching_playlist:
       selector:
         config_entry:
           integration: tritue_youtube_player
+get_stream:
+  name: Get a song's stream
+  description: Return a temporary audio stream of one song (with its title, artist, cover and duration when known), without playing it or creating a session. For integrations that play the song themselves, such as the Phicomm R1 speaker receiving a YouTube cast.
+  fields:
+    entry_id:
+      name: Config entry
+      description: Config entry ID of the TriTue player server (optional when only one server is loaded).
+      required: false
+      selector:
+        config_entry:
+          integration: tritue_youtube_player
+    source:
+      name: Source
+      description: Where the song comes from.
+      required: false
+      default: youtube
+      selector:
+        select:
+          options:
+            - youtube
+            - zing
+            - facebook
+    target:
+      name: Song
+      description: Video ID or link of the song.
+      required: true
+      selector:
+        text:
 skip:
   fields:
     entry_id:

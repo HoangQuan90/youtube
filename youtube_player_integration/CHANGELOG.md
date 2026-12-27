@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.14 - 2026-12-27
+
+### Action `get_stream`: loa R1 nhận Cast từ app YouTube không cần tube2upnp
+
+- **Action mới `get_stream`**: đưa mã video, nhận lại luồng nhạc tạm thời, không phát và không tạo phiên. `r1_speaker` dùng nó khi điện thoại cast từ app YouTube, nên Home Assistant không phải tự chạy yt-dlp.
+- Add-on 0.9.10 trả kèm tên bài, ca sĩ, ảnh bìa, thời lượng. Add-on cũ hơn vẫn phát được nhưng thẻ không có tên bài.
+
 ## 0.28.13 - 2026-12-27
 
 ### Điện thoại cast ra loa R1: thẻ hiện và điều khiển nhạc đang cast, không giành loa

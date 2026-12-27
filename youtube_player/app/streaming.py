@@ -630,7 +630,22 @@ def resolve_youtube_audio(
         "url": stream_url,
         "headers": headers,
         "content_type": CONTENT_TYPES.get(extension, "audio/mp4"),
+        **_thong_tin_bai(info),
     }
+
+
+def _thong_tin_bai(info: dict) -> dict:
+    """Tên, ca sĩ, ảnh, thời lượng mà yt-dlp đã đọc kèm luồng. Thiếu gì thì vắng khoá đó."""
+    ca_si = str(info.get("artist") or info.get("channel") or info.get("uploader") or "")
+    bai = {
+        "title": str(info.get("title") or "")[:300],
+        "artist": ca_si.removesuffix(" - Topic")[:200],
+        "thumbnail": str(info.get("thumbnail") or ""),
+    }
+    dai = info.get("duration")
+    if isinstance(dai, (int, float)) and dai > 0:
+        bai["duration"] = dai
+    return {khoa: gia_tri for khoa, gia_tri in bai.items() if gia_tri}
 
 
 def _la_luong_chi_tieng(item: dict) -> bool:

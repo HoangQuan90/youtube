@@ -227,6 +227,7 @@ Mọi thông tin trên thẻ đều có thể lấy mã bằng nút **Chép mã*
 | `tritue_youtube_player.play_queue` | Phát hàng đợi (MỘT hàng đợi chung của nhà, mã 12 ký tự `queue_code`, bỏ trống cũng được) ra các loa (`entity_id` bắt buộc, tích nhiều loa); tuỳ chọn `shuffle: true` |
 | `tritue_youtube_player.list_playlists` | Trả danh sách playlist đã lưu trong thư viện (`{playlists: [{code, name, count, share_code?}]}`), không gọi YouTube; dùng `response_variable`, `entry_id` tuỳ chọn khi chỉ có 1 server |
 | `tritue_youtube_player.recent_searching_playlist` | Trả từ khoá tìm gần nhất và danh sách bài (`keyword`, `count`, `items`), khớp «Phát nhanh» trong Nguồn phương tiện; `source` + `target` dùng thẳng cho `play_on_players` |
+| `tritue_youtube_player.get_stream` | Trả luồng nhạc tạm thời của một bài (`stream_url`, `media_content_type`, `expires_in`; `title`, `artist`, `thumbnail`, `duration` nếu biết, cần add-on 0.9.10), không phát và không tạo phiên |
 | `tritue_youtube_player.skip` | Sang bài kế (hoặc lùi bài) của một phiên phát |
 | `tritue_youtube_player.stop_session` | Dừng hẳn phiên phát trên các loa |
 | `tritue_youtube_player.remove_players` | Rút một số loa khỏi phiên, các loa còn lại tiếp tục |
