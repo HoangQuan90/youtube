@@ -226,6 +226,7 @@ Mọi thông tin trên thẻ đều có thể lấy mã bằng nút **Chép mã*
 | `tritue_youtube_player.play_playlist` | Phát playlist theo id 12 ký tự trong kho (chép từ nút «Chép id playlist» trên thẻ) ra các loa; tuỳ chọn `shuffle: true` (chọn ngẫu nhiên cả bài đầu, không lặp tới khi hết) |
 | `tritue_youtube_player.play_queue` | Phát hàng đợi (MỘT hàng đợi chung của nhà, mã 12 ký tự `queue_code`, bỏ trống cũng được) ra các loa (`entity_id` bắt buộc, tích nhiều loa); tuỳ chọn `shuffle: true` |
 | `tritue_youtube_player.list_playlists` | Trả danh sách playlist đã lưu trong thư viện (`{playlists: [{code, name, count, share_code?}]}`), không gọi YouTube; dùng `response_variable`, `entry_id` tuỳ chọn khi chỉ có 1 server |
+| `tritue_youtube_player.recent_searching_playlist` | Trả từ khoá tìm gần nhất và danh sách bài (`keyword`, `count`, `items`), khớp «Phát nhanh» trong Nguồn phương tiện; `source` + `target` dùng thẳng cho `play_on_players` |
 | `tritue_youtube_player.skip` | Sang bài kế (hoặc lùi bài) của một phiên phát |
 | `tritue_youtube_player.stop_session` | Dừng hẳn phiên phát trên các loa |
 | `tritue_youtube_player.remove_players` | Rút một số loa khỏi phiên, các loa còn lại tiếp tục |
@@ -292,6 +293,42 @@ response_variable: ket_qua
 #     count: 24
 #     share_code: TTPL1...   # chỉ xuất hiện khi playlist có mã chia sẻ
 ```
+
+**Ví dụ: danh sách tìm gần nhất (`recent_searching_playlist`) — phát bài đầu rồi chạy tiếp:**
+
+```yaml
+- action: tritue_youtube_player.recent_searching_playlist
+  response_variable: tim
+- condition: template
+  value_template: "{{ tim.count > 0 }}"
+- action: tritue_youtube_player.play_on_players
+  data:
+    entry_id: 01J00000000000000000000000
+    source: "{{ tim['items'][0].source }}"
+    target: "{{ tim['items'][0].target }}"
+    entity_id:
+      - media_player.loa_phong_khach
+```
+
+Trong template phải viết `tim['items']`, không viết `tim.items` (Jinja hiểu đó là hàm `items()` của dict).
+
+Dữ liệu trả về:
+
+```yaml
+keyword: trót tin
+count: 20
+items:
+  - index: 0
+    source: youtube
+    target: https://www.youtube.com/watch?v=dQw4w9WgXcQ
+    id: dQw4w9WgXcQ
+    title: Tên bài
+    artist: Tên kênh
+    duration: 245
+    thumbnail: https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg
+```
+
+Chưa tìm gì thì `keyword` rỗng và `items` là `[]`. Phát một bài là các bài sau trong danh sách thành hàng đợi của phiên (tự chuyển bài), trừ khi ở giữa đã có lần tìm khác, ví dụ trên thẻ. Để làm mới danh sách khi có lần tìm mới, đặt trigger theo ô text **Tìm kiếm** của tích hợp.
 
 **Ví dụ 5 — Kết nối ESP32 / ESPHome (hiển thị danh sách và bấm phát):**
 

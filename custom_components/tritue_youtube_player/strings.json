@@ -255,6 +255,16 @@
         }
       }
     },
+    "recent_searching_playlist": {
+      "name": "Latest search results",
+      "description": "Return the latest search keyword and its songs, in the same order as the YouTube Player media source (Quick play is the first one). Each song's source and target can be passed to play_on_players.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "Config entry ID of the TriTue player server (optional when only one server is loaded)."
+        }
+      }
+    },
     "skip": {
       "name": "Next or previous song",
       "description": "Play the next or previous song of a session's queue on its speakers.",

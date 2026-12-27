@@ -89,7 +89,7 @@ Bài không có thời lượng (nguồn không khai): loa về `idle` thì luô
 
 Nếu loa tự về `idle` giữa bài mà không ai ra lệnh trong Home Assistant (luồng bị ngắt, thiết bị trục trặc), tích hợp giữ nhạc chạy: loa tua được thì phát tiếp đúng chỗ, loa không tua được (không có SEEK) thì sang bài kế. Stop bấm trong Home Assistant (hoặc do automation) luôn được tôn trọng ngay. Nút Stop trên chính loa/remote không phân biệt được với luồng bị cắt, nên chỉ được cứu MỘT lần: bấm lần nữa trong 90 giây là dừng thật. Mỗi lần xảy ra có một dòng cảnh báo trong log Home Assistant (`went idle early`).
 
-## Tham chiếu action (6 action)
+## Tham chiếu action (8 action)
 
 Tất cả action thuộc domain `tritue_youtube_player`, gọi được từ automation,
 script và Developer Tools → Actions. `entry_id` là ID của bản cài integration —
@@ -277,6 +277,50 @@ data:
   entry_id: 01J00000000000000000000000   # tuỳ chọn nếu chỉ có 1 server
 response_variable: ket_qua
 ```
+
+### 8. recent_searching_playlist — danh sách tìm gần nhất (`SupportsResponse.ONLY`)
+
+Trả từ khoá đang tìm và danh sách bài, đúng danh sách mà ⚡ Phát nhanh trong Nguồn phương tiện dùng.
+
+| Tham số | Bắt buộc | Mô tả |
+|---|---|---|
+| `entry_id` | Không | ID bản cài integration (tuỳ chọn khi chỉ có 1 server đang nạp) |
+
+Cấu trúc trả về:
+
+```yaml
+keyword: trót tin
+count: 20
+items:
+  - index: 0
+    source: youtube
+    target: https://www.youtube.com/watch?v=dQw4w9WgXcQ
+    id: dQw4w9WgXcQ
+    title: Tên bài
+    artist: Tên kênh
+    duration: 245
+    thumbnail: https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg
+```
+
+Ví dụ phát bài đầu rồi chạy tiếp:
+
+```yaml
+- action: tritue_youtube_player.recent_searching_playlist
+  response_variable: tim
+- condition: template
+  value_template: "{{ tim.count > 0 }}"
+- action: tritue_youtube_player.play_on_players
+  data:
+    entry_id: 01J00000000000000000000000
+    source: "{{ tim['items'][0].source }}"
+    target: "{{ tim['items'][0].target }}"
+    entity_id:
+      - media_player.loa_phong_khach
+```
+
+Trong template phải viết `tim['items']`, không viết `tim.items` (Jinja hiểu đó là hàm `items()` của dict).
+
+Chưa tìm gì thì `keyword` rỗng và `items` là `[]`. Phát một bài là các bài sau trong danh sách thành hàng đợi của phiên (tự chuyển bài), trừ khi ở giữa đã có lần tìm khác, ví dụ trên thẻ. Để làm mới danh sách khi có lần tìm mới, đặt trigger theo ô text **Tìm kiếm** của tích hợp.
 
 ## Assist — trợ lý giọng nói (9 công cụ)
 

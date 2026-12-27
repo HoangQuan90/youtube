@@ -22,7 +22,7 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 from .actions import async_play_on_players
 from .dung_loa import async_dung_chac, async_dung_loa_luong
 from .api import InvalidTargetError, YouTubePlayerApiError
-from . import dong_bo, lenh_cua_minh
+from . import dong_bo, lenh_cua_minh, tim_kiem
 from .queue_store import get_queue_store
 from .const import (
     CONF_ENTRY_ID,
@@ -37,6 +37,7 @@ from .const import (
     SERVICE_PLAY_ON_PLAYERS,
     SERVICE_PLAY_PLAYLIST,
     SERVICE_PLAY_QUEUE,
+    SERVICE_RECENT_SEARCHING_PLAYLIST,
     SERVICE_REMOVE_PLAYERS,
     SERVICE_SET_SYNC_ADJUST,
     SERVICE_SKIP,
@@ -120,6 +121,7 @@ PLAY_QUEUE_SCHEMA = vol.Schema(
     }
 )
 LIST_PLAYLISTS_SCHEMA = vol.Schema({vol.Optional(CONF_ENTRY_ID): cv.string})
+RECENT_SEARCHING_PLAYLIST_SCHEMA = vol.Schema({vol.Optional(CONF_ENTRY_ID): cv.string})
 SKIP_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_ENTRY_ID): cv.string,
@@ -471,6 +473,17 @@ async def _async_handle_list_playlists(
     return {"playlists": format_playlist_summaries(playlists)}
 
 
+async def _async_handle_recent_searching_playlist(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Return the latest search keyword and its songs (same list as «Phát nhanh»)."""
+    entry = _resolve_entry_or_raise(hass, call.data.get(CONF_ENTRY_ID))
+    try:
+        return await tim_kiem.async_danh_sach_gan_nhat(entry.runtime_data.client, entry.entry_id)
+    except YouTubePlayerApiError as err:
+        raise _validation_error("search_error") from err
+
+
 async def _async_handle_play_queue(hass: HomeAssistant, call: ServiceCall) -> None:
     """Play the queue immediately on requested players."""
     entry = _loaded_entry_or_raise(hass, call.data[CONF_ENTRY_ID])
@@ -658,6 +671,9 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def handle_list_playlists(call: ServiceCall) -> ServiceResponse:
         return await _async_handle_list_playlists(hass, call)
 
+    async def handle_recent_searching_playlist(call: ServiceCall) -> ServiceResponse:
+        return await _async_handle_recent_searching_playlist(hass, call)
+
     async def handle_skip(call: ServiceCall) -> None:
         entry = _loaded_entry_or_raise(hass, call.data[CONF_ENTRY_ID])
         await async_skip(hass, entry, call.data.get(CONF_SESSION_ID), call.data[CONF_STEP])
@@ -693,6 +709,13 @@ def async_register_services(hass: HomeAssistant) -> None:
         SERVICE_LIST_PLAYLISTS,
         handle_list_playlists,
         schema=LIST_PLAYLISTS_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_RECENT_SEARCHING_PLAYLIST,
+        handle_recent_searching_playlist,
+        schema=RECENT_SEARCHING_PLAYLIST_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(DOMAIN, SERVICE_SKIP, handle_skip, schema=SKIP_SCHEMA)
