@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.28.12 - 2026-12-27
+
+### Tên bài, ảnh bìa khi phát từ Nguồn phương tiện; action lấy danh sách tìm gần nhất
+
+- **Sửa: bấm bài trong Nguồn phương tiện thì loa phát nhưng tên hiện «Home Assistant», không có ảnh.** Trình duyệt phương tiện không gửi `extra`; nay kết quả resolve mang theo tên, ca sĩ, ảnh cho mọi lối phát (⚡ Phát nhanh, 🕘 Đã phát gần đây, tìm kiếm, playlist):
+  - DLNA (`dlna_dmr`): qua `didl_metadata`.
+  - Google Cast: qua `cast.py` (cast platform của HA).
+  - Phicomm R1 (`r1_speaker`): qua `extra`, cần bản r1_speaker sau 0.17.7.
+- **Action mới `recent_searching_playlist`**: trả từ khoá tìm gần nhất và danh sách bài, đúng danh sách của «Phát nhanh»; `source` + `target` của mỗi bài dùng thẳng cho `play_on_players`.
+- Tìm trong trình duyệt phương tiện thì ô text **Tìm kiếm** đổi theo ngay: từ khoá còn sau khi khởi động lại, và automation bắt được lúc có lần tìm mới.
+
 ## 0.28.11 - 2026-12-25
 
 ### Tìm bài hát ngay trong Nguồn phương tiện

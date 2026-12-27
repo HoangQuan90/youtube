@@ -255,6 +255,16 @@
         }
       }
     },
+    "recent_searching_playlist": {
+      "name": "Danh sách tìm kiếm gần nhất",
+      "description": "Trả về từ khoá tìm gần nhất và danh sách bài của nó, đúng thứ tự trong Nguồn phương tiện YouTube Player (Phát nhanh là bài đầu). source và target của mỗi bài dùng thẳng cho play_on_players.",
+      "fields": {
+        "entry_id": {
+          "name": "Máy chủ",
+          "description": "Config entry của máy chủ TriTue (tuỳ chọn khi chỉ có một máy chủ đang hoạt động)."
+        }
+      }
+    },
     "skip": {
       "name": "Bài kế / bài trước",
       "description": "Phát bài kế hoặc bài trước trong hàng đợi của phiên ra đúng các loa của phiên.",

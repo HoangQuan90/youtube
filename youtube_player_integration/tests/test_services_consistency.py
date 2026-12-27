@@ -24,6 +24,7 @@ SCHEMA_BY_ACTION = {
     "remove_players": services_mod.REMOVE_PLAYERS_SCHEMA,
     "set_sync_adjust": services_mod.SET_SYNC_ADJUST_SCHEMA,
     "list_playlists": services_mod.LIST_PLAYLISTS_SCHEMA,
+    "recent_searching_playlist": services_mod.RECENT_SEARCHING_PLAYLIST_SCHEMA,
 }
 
 

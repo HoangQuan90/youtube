@@ -9,7 +9,10 @@ Không import Home Assistant để chạy được trong test đơn vị.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any
+
+from .sessions import item_target
 
 #: Kết quả một từ khoá được dùng lại chừng này giây — mở thư mục rồi bấm phát không phải tìm lại (tìm mất tới 35 s).
 HAN_GIAY = 900
@@ -17,6 +20,7 @@ HAN_GIAY = 900
 TOI_DA = 20
 
 _TU_KHOA: dict[str, str] = {}
+_NGHE: dict[str, list[Callable[[], None]]] = {}
 _KET_QUA: dict[tuple[str, str], tuple[float, list[dict[str, Any]]]] = {}
 
 
@@ -27,8 +31,40 @@ def chuan_hoa(query: Any) -> str:
 def dat_tu_khoa(entry_id: str, query: Any) -> str:
     """Ghi từ khoá hiện tại của một máy chủ; trả từ khoá đã chuẩn hoá."""
     q = chuan_hoa(query)
+    cu = _TU_KHOA.get(str(entry_id))
     _TU_KHOA[str(entry_id)] = q
+    if q != cu:
+        for goi in list(_NGHE.get(str(entry_id), ())):
+            goi()
     return q
+
+
+def nghe_tu_khoa(entry_id: str, goi: Callable[[], None]) -> Callable[[], None]:
+    """Gọi `goi` mỗi khi từ khoá của máy chủ này đổi; trả hàm gỡ."""
+    ds = _NGHE.setdefault(str(entry_id), [])
+    ds.append(goi)
+    return lambda: ds.remove(goi) if goi in ds else None
+
+
+async def async_danh_sach_gan_nhat(client: Any, entry_id: str) -> dict[str, Any]:
+    """Từ khoá đang tìm và danh sách bài của nó — đúng danh sách mà «Phát nhanh» lấy bài đầu."""
+    q = tu_khoa(entry_id)
+    items = []
+    for index, item in enumerate(await async_tim(client, entry_id, q)):
+        items.append(
+            {
+                "index": index,
+                "source": str(item.get("source") or "youtube"),
+                # Dùng thẳng cho `play_on_players.target`.
+                "target": item_target(item),
+                "id": str(item.get("id") or ""),
+                "title": str(item.get("title") or item.get("id") or ""),
+                "artist": str(item.get("artist") or item.get("channel") or ""),
+                "duration": item.get("duration") or 0,
+                "thumbnail": str(item.get("thumbnail") or ""),
+            }
+        )
+    return {"keyword": q, "count": len(items), "items": items}
 
 
 def tu_khoa(entry_id: str) -> str:
