@@ -17,6 +17,7 @@ import base64
 import json
 from collections.abc import Mapping
 from contextlib import suppress
+from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.media_player import (
@@ -36,11 +37,11 @@ from homeassistant.components.media_source import (
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
-from . import lenh_cua_minh, tim_kiem
+from . import lenh_cua_minh, thong_tin_luong, tim_kiem
 from .actions import speaker_base_url
 from .api import YouTubePlayerApiError
 from .const import CONF_SHUFFLE_PLAYLIST_DEFAULT, DOMAIN, LOGGER
-from .playback import build_direct_audio_request, build_stream_request
+from .playback import build_direct_audio_request, build_media_extra, build_stream_request
 from .queue import attach_session_shuffle, build_shuffle_queue, detach_session_shuffle
 from .services import _virtual_players
 from .sessions import controller_id, detach_session_queue, item_target
@@ -52,6 +53,40 @@ SO_LICH_SU = 50
 KIEU_BAI = "audio/mpeg"
 #: Ô text «Tìm kiếm» chỉ chứa được chừng này ký tự (text.py); link dài hơn vẫn tìm được nhưng không ghi vào ô.
 TU_KHOA_TOI_DA = 120
+
+
+@dataclass
+class BaiPhat(PlayMedia):
+    """Luồng kèm tên, ca sĩ, ảnh bìa: HA gọi `play_media` với id `media-source://…` mà KHÔNG kèm `extra`.
+
+    `extra` cùng dạng với `play_media.extra` (loa R1 đọc); `didl_metadata` do `dlna_dmr` của HA đọc.
+    Cast không đọc gì ở đây — xem cast.py."""
+
+    extra: dict[str, Any] | None = None
+    didl_metadata: Any = None
+
+
+def tao_didl(url: str, mime_type: str, extra: dict[str, Any] | None) -> Any:
+    """Thông tin bài theo chuẩn DLNA; None nếu máy này không có thư viện didl_lite (không có loa DLNA)."""
+    if not extra:
+        return None
+    try:
+        from didl_lite import didl_lite
+    except ImportError:
+        return None
+    them = {}
+    if artist := extra["metadata"].get("artist"):
+        them["artist"] = artist
+    if thumb := extra.get("thumb"):
+        them["album_art_uri"] = thumb
+    return didl_lite.MusicTrack(
+        id="0",
+        parent_id="-1",
+        title=extra["title"],
+        restricted="1",
+        resources=[didl_lite.Resource(url, f"http-get:*:{mime_type}:*")],
+        **them,
+    )
 
 
 async def async_get_media_source(hass: HomeAssistant) -> YouTubeMediaSource:
@@ -372,6 +407,7 @@ class YouTubeMediaSource(MediaSource):
             )
             req = build_stream_request(stream)
 
+        phien: dict[str, Any] = {}
         if loa:
             # Ghi phiên cho loa (loa rời phiên cũ nếu có) — tự chuyển bài, Next/Stop trên thẻ dùng phiên này.
             lenh_cua_minh.danh_dau([loa])
@@ -383,7 +419,8 @@ class YouTubeMediaSource(MediaSource):
                 controller=controller_id(entry.entry_id),
                 playlist_id=playlist_id,
             )
-            sid = (recorded.get("session") or {}).get("session_id")
+            phien = recorded.get("session") or {}
+            sid = phien.get("session_id")
             if sid:
                 detach_session_queue(sid)
                 if shuffle_queue is not None:
@@ -393,4 +430,7 @@ class YouTubeMediaSource(MediaSource):
             with suppress(Exception):
                 await entry.runtime_data.async_request_refresh()
             LOGGER.debug("Nguồn phương tiện: phát «%s» ra %s", bai.get("title") or target, loa)
-        return PlayMedia(req["media_content_id"], req["media_content_type"])
+        url, kieu = req["media_content_id"], req["media_content_type"]
+        extra = build_media_extra(phien.get("item"), fallback_item=bai, target=target, source=source)
+        thong_tin_luong.nho(url, extra)
+        return BaiPhat(url, kieu, extra=extra, didl_metadata=tao_didl(url, kieu, extra))

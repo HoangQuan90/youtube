@@ -19,10 +19,10 @@ except ImportError:  # môi trường test stub tối thiểu
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
-from .actions import async_play_on_players
+from .actions import async_play_on_players, speaker_base_url
 from .dung_loa import async_dung_chac, async_dung_loa_luong
 from .api import InvalidTargetError, YouTubePlayerApiError
-from . import dong_bo, lenh_cua_minh
+from . import dong_bo, lenh_cua_minh, tim_kiem
 from .queue_store import get_queue_store
 from .const import (
     CONF_ENTRY_ID,
@@ -33,10 +33,12 @@ from .const import (
     CONF_TARGET,
     CONF_VOLUME_LEVEL,
     DOMAIN,
+    SERVICE_GET_STREAM,
     SERVICE_LIST_PLAYLISTS,
     SERVICE_PLAY_ON_PLAYERS,
     SERVICE_PLAY_PLAYLIST,
     SERVICE_PLAY_QUEUE,
+    SERVICE_RECENT_SEARCHING_PLAYLIST,
     SERVICE_REMOVE_PLAYERS,
     SERVICE_SET_SYNC_ADJUST,
     SERVICE_SKIP,
@@ -120,6 +122,14 @@ PLAY_QUEUE_SCHEMA = vol.Schema(
     }
 )
 LIST_PLAYLISTS_SCHEMA = vol.Schema({vol.Optional(CONF_ENTRY_ID): cv.string})
+RECENT_SEARCHING_PLAYLIST_SCHEMA = vol.Schema({vol.Optional(CONF_ENTRY_ID): cv.string})
+GET_STREAM_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_ENTRY_ID): cv.string,
+        vol.Optional(CONF_SOURCE, default="youtube"): vol.In(["youtube", "zing", "facebook"]),
+        vol.Required(CONF_TARGET): cv.string,
+    }
+)
 SKIP_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_ENTRY_ID): cv.string,
@@ -471,6 +481,35 @@ async def _async_handle_list_playlists(
     return {"playlists": format_playlist_summaries(playlists)}
 
 
+async def _async_handle_get_stream(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Luồng nhạc của một bài, KHÔNG phát và KHÔNG ghi phiên: bên gọi tự phát và tự giữ hàng đợi (loa R1 nhận Cast YouTube)."""
+    entry = _resolve_entry_or_raise(hass, call.data.get(CONF_ENTRY_ID))
+    client = entry.runtime_data.client
+    try:
+        stream = await client.async_create_stream(
+            call.data[CONF_SOURCE], call.data[CONF_TARGET], public_base_url=speaker_base_url(hass, client)
+        )
+    except InvalidTargetError as err:
+        raise _validation_error("invalid_target") from err
+    except YouTubePlayerApiError as err:
+        raise _validation_error("playback_error") from err
+    if not stream.get("stream_url"):
+        raise _validation_error("playback_error")
+    khoa = ("stream_url", "media_content_type", "expires_in", "duration", "title", "artist", "thumbnail")
+    return {k: stream[k] for k in khoa if stream.get(k) is not None}
+
+
+async def _async_handle_recent_searching_playlist(
+    hass: HomeAssistant, call: ServiceCall
+) -> ServiceResponse:
+    """Return the latest search keyword and its songs (same list as «Phát nhanh»)."""
+    entry = _resolve_entry_or_raise(hass, call.data.get(CONF_ENTRY_ID))
+    try:
+        return await tim_kiem.async_danh_sach_gan_nhat(entry.runtime_data.client, entry.entry_id)
+    except YouTubePlayerApiError as err:
+        raise _validation_error("search_error") from err
+
+
 async def _async_handle_play_queue(hass: HomeAssistant, call: ServiceCall) -> None:
     """Play the queue immediately on requested players."""
     entry = _loaded_entry_or_raise(hass, call.data[CONF_ENTRY_ID])
@@ -539,6 +578,11 @@ async def async_skip(
 async def async_play_queue_next(hass: HomeAssistant, entry, session: dict) -> dict:
     """Play the next song of the Queue on its speakers."""
     async with _khoa_chuyen_bai(hass, entry):
+        # Chờ khoá có thể mất vài giây: phiên đã bị gỡ hết loa trong lúc đó (điện thoại cast tới) thì thôi, không phát đè.
+        data = entry.runtime_data.data
+        if (isinstance(data, dict) and isinstance(data.get("sessions"), list) and session.get("session_id")
+                and find_session(data, session["session_id"]) is None):
+            raise _validation_error("session_not_found")
         queue_key = session_queue_key(session)
         if not queue_key:
             outputs = list(session.get("output_entity_ids") or [])
@@ -563,6 +607,8 @@ async def _async_play_session_item(
         entity_id
         for entity_id in session.get("output_entity_ids") or []
         if (state := hass.states.get(entity_id)) is not None and state.state != STATE_UNAVAILABLE
+        # Loa đang nhận cast từ điện thoại: chuyển bài của phiên không được giành lại nó. Muốn lấy loa thì chọn một bài.
+        and not state.attributes.get("nguon_ngoai")
     ]
     if not outputs:
         raise _validation_error("target_unavailable")
@@ -641,6 +687,23 @@ async def async_remove_players(hass: HomeAssistant, entry, entity_ids: list[str]
     await entry.runtime_data.async_refresh()
 
 
+async def async_nhuong_loa(hass: HomeAssistant, entry, entity_id: str) -> None:
+    """Gỡ một loa đang phát nguồn NGOÀI (điện thoại cast) khỏi các phiên, KHÔNG gửi lệnh dừng: loa đang phát nhạc của người khác."""
+    client = entry.runtime_data.client
+    doi = False
+    try:
+        for session in active_sessions(entry.runtime_data.data):
+            outputs = list(session.get("output_entity_ids") or [])
+            if entity_id in outputs and session.get("session_id"):
+                await client.async_set_session_outputs(session["session_id"], [e for e in outputs if e != entity_id])
+                doi = True
+    except YouTubePlayerApiError as error:
+        raise _validation_error("playback_error") from error
+    if doi:
+        LOGGER.info("%s đang nhận cast từ thiết bị khác — đã gỡ khỏi phiên", entity_id)
+        await entry.runtime_data.async_refresh()
+
+
 def async_register_services(hass: HomeAssistant) -> None:
     """Register integration actions once for all config entries."""
     if hass.services.has_service(DOMAIN, SERVICE_PLAY_ON_PLAYERS):
@@ -657,6 +720,12 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     async def handle_list_playlists(call: ServiceCall) -> ServiceResponse:
         return await _async_handle_list_playlists(hass, call)
+
+    async def handle_recent_searching_playlist(call: ServiceCall) -> ServiceResponse:
+        return await _async_handle_recent_searching_playlist(hass, call)
+
+    async def handle_get_stream(call: ServiceCall) -> ServiceResponse:
+        return await _async_handle_get_stream(hass, call)
 
     async def handle_skip(call: ServiceCall) -> None:
         entry = _loaded_entry_or_raise(hass, call.data[CONF_ENTRY_ID])
@@ -693,6 +762,20 @@ def async_register_services(hass: HomeAssistant) -> None:
         SERVICE_LIST_PLAYLISTS,
         handle_list_playlists,
         schema=LIST_PLAYLISTS_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_RECENT_SEARCHING_PLAYLIST,
+        handle_recent_searching_playlist,
+        schema=RECENT_SEARCHING_PLAYLIST_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_STREAM,
+        handle_get_stream,
+        schema=GET_STREAM_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(DOMAIN, SERVICE_SKIP, handle_skip, schema=SKIP_SCHEMA)

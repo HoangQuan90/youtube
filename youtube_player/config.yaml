@@ -1,6 +1,6 @@
 name: "TriTue YouTube Player"
 description: "Nguồn nhạc YouTube, Zing và Facebook cho Home Assistant media_player"
-version: "0.9.9"
+version: "0.9.10"
 slug: "youtube_player"
 url: "https://github.com/TriTue2011/youtube/tree/main/youtube_player"
 arch:

@@ -40,6 +40,8 @@ class YouTubePlayerSearchText(YouTubePlayerEntity, TextEntity, RestoreEntity):
         cu = await self.async_get_last_state()
         q = cu.state if cu and cu.state not in ("unknown", "unavailable") else ""
         tim_kiem.dat_tu_khoa(self.entry.entry_id, q)
+        # Tìm trong trình duyệt phương tiện cũng đổi từ khoá: hiện ngay ở ô này (automation nghe được, còn sau khi khởi động lại).
+        self.async_on_remove(tim_kiem.nghe_tu_khoa(self.entry.entry_id, self.async_write_ha_state))
 
     @property
     def native_value(self) -> str:

@@ -255,6 +255,34 @@
         }
       }
     },
+    "recent_searching_playlist": {
+      "name": "Danh sách tìm kiếm gần nhất",
+      "description": "Trả về từ khoá tìm gần nhất và danh sách bài của nó, đúng thứ tự trong Nguồn phương tiện YouTube Player (Phát nhanh là bài đầu). source và target của mỗi bài dùng thẳng cho play_on_players.",
+      "fields": {
+        "entry_id": {
+          "name": "Máy chủ",
+          "description": "Config entry của máy chủ TriTue (tuỳ chọn khi chỉ có một máy chủ đang hoạt động)."
+        }
+      }
+    },
+    "get_stream": {
+      "name": "Lấy luồng của một bài",
+      "description": "Trả về luồng nhạc tạm thời của một bài (kèm tên, ca sĩ, ảnh, thời lượng nếu biết), không phát và không tạo phiên. Dành cho tích hợp tự phát nhạc, ví dụ loa Phicomm R1 nhận Cast từ app YouTube.",
+      "fields": {
+        "entry_id": {
+          "name": "Máy chủ",
+          "description": "Config entry của máy chủ TriTue (tuỳ chọn khi chỉ có một máy chủ đang hoạt động)."
+        },
+        "source": {
+          "name": "Nguồn",
+          "description": "Bài lấy từ đâu."
+        },
+        "target": {
+          "name": "Bài hát",
+          "description": "Mã video hoặc link của bài."
+        }
+      }
+    },
     "skip": {
       "name": "Bài kế / bài trước",
       "description": "Phát bài kế hoặc bài trước trong hàng đợi của phiên ra đúng các loa của phiên.",

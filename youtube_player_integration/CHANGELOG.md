@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.28.14 - 2026-12-27
+
+### Action `get_stream`: loa R1 nhận Cast từ app YouTube không cần tube2upnp
+
+- **Action mới `get_stream`**: đưa mã video, nhận lại luồng nhạc tạm thời, không phát và không tạo phiên. `r1_speaker` dùng nó khi điện thoại cast từ app YouTube, nên Home Assistant không phải tự chạy yt-dlp.
+- Add-on 0.9.10 trả kèm tên bài, ca sĩ, ảnh bìa, thời lượng. Add-on cũ hơn vẫn phát được nhưng thẻ không có tên bài.
+
+## 0.28.13 - 2026-12-27
+
+### Điện thoại cast ra loa R1: thẻ hiện và điều khiển nhạc đang cast, không giành loa
+
+Cần `r1_speaker` có «Loa DLNA ảo» và tube2upnp (xem tài liệu của r1_speaker). Loa khai thuộc tính `nguon_ngoai` khi đang phát nhạc từ điện thoại.
+
+- **Thẻ**: hiện «Đang cast từ điện thoại» kèm tên bài, ca sĩ, ảnh, thanh tua. Bài kế / Bài trước / Tạm dừng / Dừng điều khiển nhạc đang cast; chọn một bài trên thẻ thì Home Assistant lấy loa.
+- **Sửa: cast ra loa đang phát nhạc của Home Assistant thì cả hai mất tiếng.** Phiên nhường loa, không coi nhạc cast là TTS chen ngang nên cast xong bài cũ không tự phát lại.
+- Tự chuyển bài đang chờ mà loa vừa bị lấy thì thôi, không phát đè.
+
+## 0.28.12 - 2026-12-27
+
+### Tên bài, ảnh bìa khi phát từ Nguồn phương tiện; action lấy danh sách tìm gần nhất
+
+- **Sửa: bấm bài trong Nguồn phương tiện thì loa phát nhưng tên hiện «Home Assistant», không có ảnh.** Trình duyệt phương tiện không gửi `extra`; nay kết quả resolve mang theo tên, ca sĩ, ảnh cho mọi lối phát (⚡ Phát nhanh, 🕘 Đã phát gần đây, tìm kiếm, playlist):
+  - DLNA (`dlna_dmr`): qua `didl_metadata`.
+  - Google Cast: qua `cast.py` (cast platform của HA).
+  - Phicomm R1 (`r1_speaker`): qua `extra`, cần bản r1_speaker sau 0.17.7.
+- **Action mới `recent_searching_playlist`**: trả từ khoá tìm gần nhất và danh sách bài, đúng danh sách của «Phát nhanh»; `source` + `target` của mỗi bài dùng thẳng cho `play_on_players`.
+- Tìm trong trình duyệt phương tiện thì ô text **Tìm kiếm** đổi theo ngay: từ khoá còn sau khi khởi động lại, và automation bắt được lúc có lần tìm mới.
+
 ## 0.28.11 - 2026-12-25
 
 ### Tìm bài hát ngay trong Nguồn phương tiện

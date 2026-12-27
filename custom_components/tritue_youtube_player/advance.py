@@ -178,6 +178,13 @@ class SessionAutoAdvance:
     def _observe(
         self, session: dict[str, Any], entity_id: str, state: str, attributes: dict[str, Any], context: Any = None
     ) -> None:
+        if attributes.get("nguon_ngoai") and state not in FINISHED_STATES:
+            if lenh_cua_minh.con_lai_giay(entity_id) > 0:
+                return              # Home Assistant vừa gửi bài mới, loa còn báo nhạc cast cũ: chưa kết luận gì
+            # Điện thoại đang cast ra loa này (R1 khai): loa không còn thuộc phiên. Không coi là TTS chen ngang — nếu không, cast
+            # xong thì bài cũ tự phát lại và giành loa (27/12/2026).
+            self.hass.async_create_task(self._async_nhuong_loa(session, entity_id), eager_start=False)
+            return
         tracker = self._trackers.setdefault(self._track_key(session, entity_id), {})
         now = dt_util.utcnow()
         # Loa vừa nhận lệnh phát do CHÍNH tích hợp gửi (Next, tự chuyển bài, phát lại): `idle` thoáng qua là chuyển bài, không phải
@@ -354,6 +361,14 @@ class SessionAutoAdvance:
         if queue_item(session, 1) is not None:
             return "session"
         return None
+
+    async def _async_nhuong_loa(self, session: dict[str, Any], entity_id: str) -> None:
+        from .services import async_nhuong_loa  # noqa: PLC0415
+
+        try:
+            await async_nhuong_loa(self.hass, self.entry, entity_id)
+        except HomeAssistantError as error:
+            LOGGER.warning("Nhường loa %s khỏi phiên %s lỗi: %s", entity_id, session.get("session_id"), error)
 
     async def _async_remove_speaker(self, session: dict[str, Any], entity_id: str) -> None:
         from .services import async_remove_players  # noqa: PLC0415

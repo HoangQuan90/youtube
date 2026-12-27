@@ -2,7 +2,7 @@ services:
   youtube-player:
     build:
       context: .
-    image: ghcr.io/tritue2011/youtube-player:0.9.9
+    image: ghcr.io/tritue2011/youtube-player:0.9.10
     container_name: tritue-youtube-player
     restart: unless-stopped
     # Trần tài nguyên (docs/QUY-TAC-TAI-NGUYEN.md): máy chủ chạy một luồng mỗi kết nối và gọi yt-dlp; không đặt trần thì một

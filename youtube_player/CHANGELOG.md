@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.10 - 2026-12-27
+
+- `/api/integration/stream` với nguồn `youtube` trả thêm `title`, `artist`, `thumbnail`, `duration` mà yt-dlp đã đọc sẵn. Loa R1 nhận Cast từ app YouTube cần các mục này vì app chỉ gửi mã video.
+
 ## 0.9.9 - 2026-10-28
 
 ### Trần CPU/RAM: giới hạn trích xuất/tìm kiếm chạy cùng lúc và số mục bộ nhớ đệm
