@@ -382,7 +382,7 @@ class PlaybackSession:
                 session["item"]["duration"] = giay
             self._revision += 1
             session["revision"] = self._revision
-            session["updated_at"] = self._timestamp()
+            # KHÔNG đổi updated_at: đó là mốc của ``position``, đổi là giây đang phát nhảy về đầu.
             dem += 1
         return dem
 

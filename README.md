@@ -6,7 +6,7 @@ Tìm và phát **YouTube, Zing MP3, video Facebook và link audio trực tiếp*
 (Google Cast, Android TV, tivi webOS, DLNA, ESPHome, mọi `media_player` có `play_media`), hoặc nghe/xem ngay trên điện
 thoại, máy tính. Điều khiển từ **một thẻ Lovelace**. Không cần license key.
 
-Bản hiện tại: tích hợp **0.28.12** · máy phát (add-on) **0.9.9** · chạy trên `amd64` và `aarch64`.
+Bản hiện tại: tích hợp **0.28.14** · máy phát (add-on) **0.9.10** · chạy trên `amd64` và `aarch64`.
 
 ## Ưu điểm và nhược điểm
 
@@ -118,6 +118,7 @@ Mở thẻ, tìm một bài, tích một loa, bấm **nghe**. Không ra tiếng 
 | `play_queue` | Phát hàng đợi chung ra các loa; tuỳ chọn `shuffle: true` |
 | `list_playlists` | Trả danh sách playlist đã lưu trong kho (`code`, `name`, `count`, `share_code?`), không gọi YouTube |
 | `recent_searching_playlist` | Trả từ khoá tìm gần nhất và danh sách bài (`keyword`, `count`, `items`), khớp «Phát nhanh» trong Nguồn phương tiện; `source` + `target` dùng thẳng cho `play_on_players` |
+| `get_stream` | Trả luồng nhạc của một bài (`stream_url`, `title`, `artist`, `thumbnail`, `duration`), không phát và không tạo phiên; loa Phicomm R1 dùng khi nhận Cast từ app YouTube |
 | `skip` | Sang bài kế hoặc lùi bài |
 | `stop_session` | Dừng hẳn phiên phát |
 | `remove_players` | Rút một số loa khỏi phiên, loa còn lại tiếp tục |

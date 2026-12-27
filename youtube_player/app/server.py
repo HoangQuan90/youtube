@@ -988,6 +988,12 @@ class PlayerHandler(BaseHTTPRequestHandler):
                         and resolved["duration"] > 0
                         else {}
                     ),
+                    # Có từ 0.9.10, chỉ nguồn youtube: nhận Cast chỉ biết mã video.
+                    **{
+                        khoa: resolved[khoa]
+                        for khoa in ("title", "artist", "thumbnail")
+                        if resolved.get(khoa)
+                    },
                     # direct_url is bound to the home's Internet address: a browser at
                     # home plays it without going through the add-on; failing that it is
                     # away from home and the signed stream_url costs the home's upload.

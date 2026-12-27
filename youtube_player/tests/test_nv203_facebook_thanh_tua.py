@@ -202,6 +202,10 @@ class FacebookThanhTuaTests(unittest.TestCase):
         )
         self.assertEqual(200, status, body)
         self.assertEqual(0, body["session"]["duration"])
+        # Mốc của ``position``: thêm thời lượng mà đổi mốc thì giây đang phát nhảy về đầu.
+        moc = "2026-01-01T00:00:00+00:00"
+        for phien in self.server.playback_session._sessions.values():
+            phien["updated_at"] = moc
 
         status, _ = self.request(
             "/api/integration/stream",
@@ -212,6 +216,7 @@ class FacebookThanhTuaTests(unittest.TestCase):
 
         _, status_body = self.request("/api/integration/status")
         session = status_body["session"]
+        self.assertEqual(moc, session["updated_at"])
         self.assertEqual(187, session["duration"])
         self.assertEqual(187, (session["item"] or {}).get("duration"))
 

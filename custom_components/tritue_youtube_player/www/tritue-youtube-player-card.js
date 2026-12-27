@@ -4268,9 +4268,13 @@ class TriTueYouTubePlayerCard extends HTMLElement {
       volume_set: 4,
     };
     // Nothing selected: the buttons act on the latest session's speakers.
-    const candidates = this._selectedPlayers.size
-      ? [...this._selectedPlayers]
-      : this._focusedSession()?.output_entity_ids || [];
+    // A phone cast on show: pause it alone, like Next and Stop, not the other ticked speakers.
+    const cast = service === "media_play_pause" ? this._castDangXem() : null;
+    const candidates = cast
+      ? cast.output_entity_ids
+      : this._selectedPlayers.size
+        ? [...this._selectedPlayers]
+        : this._dangXem()?.output_entity_ids || [];
     return candidates.filter((entityId) => {
       const state = this._hass?.states?.[entityId];
       if (!state || state.state === "unavailable") return false;
@@ -4313,11 +4317,54 @@ class TriTueYouTubePlayerCard extends HTMLElement {
       || (this._selectedPlayers.size ? null : sessions[0] || null);
   }
 
+  /** Nhạc ĐIỆN THOẠI đang cast ra một loa (loa tự khai thuộc tính «nguon_ngoai», vd Phicomm R1): không phải phiên của
+   * Home Assistant nên không có trong «sessions». Trả một bản ghi giống phiên, có «cast: true»; null = loa không nhận cast. */
+  _castTrenLoa(entityId) {
+    const state = this._hass?.states?.[entityId];
+    const nguon = state?.attributes?.nguon_ngoai;
+    if (!nguon || !["playing", "paused", "buffering"].includes(state.state)) return null;
+    const a = state.attributes;
+    const anh = String(a.entity_picture || "");
+    return {
+      cast: true,
+      nguon,
+      title: a.media_title || "Đang phát từ thiết bị khác",
+      artist: a.media_artist || "",
+      duration: Number(a.media_duration || 0),
+      thumbnail: anh.startsWith("/") ? (this._hass.hassUrl?.(anh) || new URL(anh, location.href).href) : anh,
+      output_entity_ids: [entityId],
+    };
+  }
+
+  /** Thứ các LOA đang phát mà thẻ hiện và điều khiển: nhạc đang cast, hoặc phiên của Home Assistant. Loa chạm sau cùng được
+   * ưu tiên; không chọn loa nào thì phiên mới nhất, rồi tới loa đang nhận cast. */
+  _dangXem() {
+    const chon = this._selectedPlayers;
+    if (this._lastTicked && chon.has(this._lastTicked)) {
+      const cast = this._castTrenLoa(this._lastTicked);
+      if (cast) return cast;
+    }
+    const phien = this._focusedSession();
+    if (phien) return phien;
+    for (const id of chon.size ? chon : Object.keys(this._hass?.states || {})) {
+      const cast = id.startsWith("media_player.") && !this._hiddenPlayers.has(id) ? this._castTrenLoa(id) : null;
+      if (cast) return cast;
+    }
+    return null;
+  }
+
+  /** Nhạc cast mà các nút đang điều khiển; null khi thẻ đang nghe / xem trên chính máy này. */
+  _castDangXem() {
+    if (deviceAudio.item || (this._video.open && !this._video.withSpeakers)) return null;
+    const xem = this._dangXem();
+    return xem?.cast ? xem : null;
+  }
+
   /** Position of a speaker now, from HA's last report plus the time since. */
   /** Whether a speaker already reports this session's song (see streamTarget). */
   _speakerPlaysItem(state, session) {
     const target = streamTarget(state?.attributes?.media_content_id);
-    if (target === null || !session) return true;
+    if (target === null || !session || session.cast) return true;
     const id = String(session.id || "");
     return target === id || target === String(session.url || "") || (!!id && target.includes(id));
   }
@@ -4344,7 +4391,8 @@ class TriTueYouTubePlayerCard extends HTMLElement {
        "thanh tiến trình nhạc thấy đứng yên 1 chỗ khi phát nhạc ra cam" — nghe bằng loa, tiếng trên máy tạm
        dừng / tắt mà thanh vẫn đọc giây của nó nên đứng im trong khi loa đang phát. */
     const amMay = deviceAudio.item ? deviceAudio.real() : null;
-    const coLoa = (this._focusedSession()?.output_entity_ids || []).length > 0;
+    const xem = this._dangXem();
+    const coLoa = !!xem && !xem.cast && xem.output_entity_ids.length > 0;
     if (deviceAudio.item && ((amMay && !amMay.paused) || !coLoa)) {
       const heard = deviceAudio.position();
       return { kieu: "may", viTri: heard ? heard.time : null, tong: heard?.duration || 0 };
@@ -4363,7 +4411,7 @@ class TriTueYouTubePlayerCard extends HTMLElement {
         tong: thuc || Number(this._video.item?.duration || 0),
       };
     }
-    const session = this._focusedSession();
+    const session = this._dangXem();
     const lead = session?.output_entity_ids.find((id) => this._speakerPosition(id) !== null);
     if (session && lead) {
       return {
@@ -4374,7 +4422,7 @@ class TriTueYouTubePlayerCard extends HTMLElement {
       };
     }
     // Loa không báo vị trí (như d50s): ƯỚC giây bằng đồng hồ để thanh tua vẫn nằm dưới hàng nút.
-    const uoc = this._uocTienDo(session);
+    const uoc = session?.cast ? null : this._uocTienDo(session);
     if (uoc) return { kieu: "uoc", viTri: uoc.viTri, tong: uoc.tong, session };
     return { kieu: "", viTri: null, tong: 0 };
   }
@@ -4447,7 +4495,7 @@ class TriTueYouTubePlayerCard extends HTMLElement {
   }
 
   _activeSpeakers() {
-    const outputs = this._focusedSession()?.output_entity_ids || [...this._selectedPlayers];
+    const outputs = this._dangXem()?.output_entity_ids || [...this._selectedPlayers];
     return outputs.filter((entityId) =>
       ["playing", "paused", "buffering"].includes(this._hass?.states?.[entityId]?.state));
   }
@@ -4537,7 +4585,7 @@ class TriTueYouTubePlayerCard extends HTMLElement {
   _playingNow() {
     if (deviceAudio.item) return deviceAudio.playing();
     if (this._video.open && !this._video.withSpeakers) return [1, 3].includes(this._video.state);
-    const outputs = this._focusedSession()?.output_entity_ids || [...this._selectedPlayers];
+    const outputs = this._dangXem()?.output_entity_ids || [...this._selectedPlayers];
     return outputs.some((entityId) => this._hass?.states?.[entityId]?.state === "playing");
   }
 
@@ -4581,7 +4629,10 @@ class TriTueYouTubePlayerCard extends HTMLElement {
     if (wrap) wrap.classList.toggle("is-playing", playing);
     this._toggleWaveAnimation(playing);
     playPause.disabled = !listening && !this._video.open && !this._targetsForService("media_play_pause").length;
+    const cast = this._castDangXem();
     const canSkip = (step) => {
+      // Đang cast: bài kế là của danh sách trên điện thoại. Loa chỉ khai nút khi điều khiển được (app YouTube).
+      if (cast) return cast.output_entity_ids.some((id) => this._supportsFeature(id, step > 0 ? 32 : 16));
       if (this._queueChuyenDuoc(step)) return true;
       if (listening) return deviceAudio.index >= 0 && !!deviceAudio.queue[deviceAudio.index + step];
       if (videoAlone) {
@@ -4597,7 +4648,7 @@ class TriTueYouTubePlayerCard extends HTMLElement {
     };
     this.shadowRoot.querySelector(".previous").disabled = !canSkip(-1);
     this.shadowRoot.querySelector(".next").disabled = !canSkip(1);
-    this.shadowRoot.querySelector(".stop").disabled = !listening && !session && !this._video.open && !this._selectedPlayers.size;
+    this.shadowRoot.querySelector(".stop").disabled = !listening && !session && !cast && !this._video.open && !this._selectedPlayers.size;
     this._renderSpeakerVolumes();
   }
 
@@ -4888,6 +4939,28 @@ class TriTueYouTubePlayerCard extends HTMLElement {
       this._nowWatchItem = this._isVideoItem(item) ? item : null;
       this.shadowRoot.querySelector(".watch").hidden = !this._nowWatchItem;
       this._showCover(item.thumbnail);
+      return;
+    }
+
+    const cast = this._castDangXem();
+    if (cast) {
+      const tt = this._hass.states[cast.output_entity_ids[0]]?.state;
+      titleNode.textContent = cast.title;
+      metaNode.textContent = [
+        cast.nguon === "youtube_cast" ? "Đang cast từ điện thoại" : "Đang phát từ thiết bị khác",
+        tt === "paused" ? "Tạm dừng" : "",
+        cast.artist,
+        this._formatDuration(cast.duration),
+        names(cast.output_entity_ids).join(", "),
+      ].filter(Boolean).join(" · ");
+      nhanNguon.textContent = cast.nguon === "youtube_cast" ? "Cast YouTube" : "DLNA";
+      nhanNguon.hidden = false;
+      // Không có mã bài nên không xem / nghe theo trên máy này được.
+      sound.hidden = true;
+      if (ngheCopy) ngheCopy.hidden = true;
+      this._nowWatchItem = null;
+      this.shadowRoot.querySelector(".watch").hidden = true;
+      this._showCover(cast.thumbnail);
       return;
     }
 
@@ -8016,6 +8089,19 @@ class TriTueYouTubePlayerCard extends HTMLElement {
   }
 
   async _skip(step) {
+    const cast = this._castDangXem();
+    if (cast) {
+      // Trước cả hàng đợi của nhà: bấm Bài kế không được giành loa khỏi người đang cast.
+      try {
+        await this._hass.callService("media_player", step > 0 ? "media_next_track" : "media_previous_track", {
+          entity_id: cast.output_entity_ids,
+        });
+        this._setStatus(step > 0 ? "Đã chuyển bài kế trên app đang cast." : "Đã lùi bài trên app đang cast.");
+      } catch (error) {
+        this._setStatus(error?.message || "Không chuyển được bài đang cast.", true);
+      }
+      return;
+    }
     if (await this._queueChuyen(step)) return;
     if (deviceAudio.item) {
       if (!deviceAudio.next(step)) this._setStatus(step > 0 ? "Đã ở cuối hàng đợi." : "Đã ở đầu hàng đợi.");
@@ -8313,7 +8399,13 @@ class TriTueYouTubePlayerCard extends HTMLElement {
     }
     if (this._video.open) this._videoCommand("stopVideo");
     const session = this._focusedSession();
+    const cast = this._castDangXem();
     try {
+      if (cast) {
+        await this._hass.callService("media_player", "media_stop", { entity_id: cast.output_entity_ids });
+        this._setStatus("Đã dừng nhạc đang cast. Bấm phát trên điện thoại để nghe tiếp.");
+        return;
+      }
       if (session) {
         // Stop the ticked speakers; the session ends only when all its speakers stop.
         const ticked = session.output_entity_ids.filter((id) => this._selectedPlayers.has(id));
