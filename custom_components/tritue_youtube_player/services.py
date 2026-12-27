@@ -552,6 +552,11 @@ async def async_skip(
 async def async_play_queue_next(hass: HomeAssistant, entry, session: dict) -> dict:
     """Play the next song of the Queue on its speakers."""
     async with _khoa_chuyen_bai(hass, entry):
+        # Chờ khoá có thể mất vài giây: phiên đã bị gỡ hết loa trong lúc đó (điện thoại cast tới) thì thôi, không phát đè.
+        data = entry.runtime_data.data
+        if (isinstance(data, dict) and isinstance(data.get("sessions"), list) and session.get("session_id")
+                and find_session(data, session["session_id"]) is None):
+            raise _validation_error("session_not_found")
         queue_key = session_queue_key(session)
         if not queue_key:
             outputs = list(session.get("output_entity_ids") or [])
@@ -576,6 +581,8 @@ async def _async_play_session_item(
         entity_id
         for entity_id in session.get("output_entity_ids") or []
         if (state := hass.states.get(entity_id)) is not None and state.state != STATE_UNAVAILABLE
+        # Loa đang nhận cast từ điện thoại: chuyển bài của phiên không được giành lại nó. Muốn lấy loa thì chọn một bài.
+        and not state.attributes.get("nguon_ngoai")
     ]
     if not outputs:
         raise _validation_error("target_unavailable")
@@ -652,6 +659,23 @@ async def async_remove_players(hass: HomeAssistant, entry, entity_ids: list[str]
     if stoppable:
         await asyncio.gather(*(async_dung_chac(hass, e, "media_stop", "Gỡ loa khỏi phiên") for e in stoppable))
     await entry.runtime_data.async_refresh()
+
+
+async def async_nhuong_loa(hass: HomeAssistant, entry, entity_id: str) -> None:
+    """Gỡ một loa đang phát nguồn NGOÀI (điện thoại cast) khỏi các phiên, KHÔNG gửi lệnh dừng: loa đang phát nhạc của người khác."""
+    client = entry.runtime_data.client
+    doi = False
+    try:
+        for session in active_sessions(entry.runtime_data.data):
+            outputs = list(session.get("output_entity_ids") or [])
+            if entity_id in outputs and session.get("session_id"):
+                await client.async_set_session_outputs(session["session_id"], [e for e in outputs if e != entity_id])
+                doi = True
+    except YouTubePlayerApiError as error:
+        raise _validation_error("playback_error") from error
+    if doi:
+        LOGGER.info("%s đang nhận cast từ thiết bị khác — đã gỡ khỏi phiên", entity_id)
+        await entry.runtime_data.async_refresh()
 
 
 def async_register_services(hass: HomeAssistant) -> None:

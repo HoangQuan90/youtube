@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.28.13 - 2026-12-27
+
+### Điện thoại cast ra loa R1: thẻ hiện và điều khiển nhạc đang cast, không giành loa
+
+Cần `r1_speaker` có «Loa DLNA ảo» và tube2upnp (xem tài liệu của r1_speaker). Loa khai thuộc tính `nguon_ngoai` khi đang phát nhạc từ điện thoại.
+
+- **Thẻ**: hiện «Đang cast từ điện thoại» kèm tên bài, ca sĩ, ảnh, thanh tua. Bài kế / Bài trước / Tạm dừng / Dừng điều khiển nhạc đang cast; chọn một bài trên thẻ thì Home Assistant lấy loa.
+- **Sửa: cast ra loa đang phát nhạc của Home Assistant thì cả hai mất tiếng.** Phiên nhường loa, không coi nhạc cast là TTS chen ngang nên cast xong bài cũ không tự phát lại.
+- Tự chuyển bài đang chờ mà loa vừa bị lấy thì thôi, không phát đè.
+
 ## 0.28.12 - 2026-12-27
 
 ### Tên bài, ảnh bìa khi phát từ Nguồn phương tiện; action lấy danh sách tìm gần nhất
