@@ -92,6 +92,9 @@
     "invalid_target_entities": {
       "message": "Hãy chọn từ 1 đến 16 media player vật lý."
     },
+    "public_base_url_required": {
+      "message": "Máy phát chưa biết địa chỉ nào loa vào được. Đặt địa chỉ công khai trong add-on, hoặc địa chỉ mạng nội bộ trong Home Assistant."
+    },
     "playback_error": {
       "message": "Nguồn nhạc không thể chuẩn bị mục này để phát."
     },

@@ -314,28 +314,30 @@ async def async_dispatch(
     # Ghi TRƯỚC khi gửi lệnh: loa có thể về idle thoáng qua ngay khi nhận lệnh phát mới (xem lenh_cua_minh).
     lenh_cua_minh.danh_dau(entity_ids)
     try:
-        result = await async_play_on_players(
-            hass,
-            entry.runtime_data.client,
-            source=source,
-            target=target,
-            entity_ids=entity_ids,
-            target_platforms=platforms,
-            target_device_classes=device_classes,
-            target_supported_features=supported_features,
-            volume_level=volume_level,
-            media_content_type=media_content_type,
-            excluded_entity_ids=excluded,
-            session_id=session_id,
-            controller=controller_id(entry.entry_id),
-            join_entity_ids=join_entity_ids,
-            playlist_id=playlist_id,
-            mode=mode,
-            giu_phien_khi_loi=giu_phien_khi_loi,
-            item=item,
-        )
-        await entry.runtime_data.async_refresh()
-        lenh_cua_minh.danh_dau(entity_ids)          # tính lại từ lúc lệnh XONG: loa chậm chỉ idle sau khi nhận lệnh
+        with lenh_cua_minh.dang_gui(entity_ids):
+            await async_cho_nhuong_xong(hass, entry)
+            result = await async_play_on_players(
+                hass,
+                entry.runtime_data.client,
+                source=source,
+                target=target,
+                entity_ids=entity_ids,
+                target_platforms=platforms,
+                target_device_classes=device_classes,
+                target_supported_features=supported_features,
+                volume_level=volume_level,
+                media_content_type=media_content_type,
+                excluded_entity_ids=excluded,
+                session_id=session_id,
+                controller=controller_id(entry.entry_id),
+                join_entity_ids=join_entity_ids,
+                playlist_id=playlist_id,
+                mode=mode,
+                giu_phien_khi_loi=giu_phien_khi_loi,
+                item=item,
+            )
+            await entry.runtime_data.async_refresh()
+            lenh_cua_minh.danh_dau(entity_ids)      # tính lại từ lúc lệnh XONG: loa chậm chỉ idle sau khi nhận lệnh
         phien_moi = find_session(getattr(entry.runtime_data, "data", None), (result or {}).get("session_id") or session_id)
         _dong_bo_nen(hass, entry, entity_ids, join_entity_ids, (phien_moi or {}).get("item"))
     except InvalidTargetError as error:
@@ -490,7 +492,9 @@ async def _async_handle_get_stream(hass: HomeAssistant, call: ServiceCall) -> Se
             call.data[CONF_SOURCE], call.data[CONF_TARGET], public_base_url=speaker_base_url(hass, client)
         )
     except InvalidTargetError as err:
-        raise _validation_error("invalid_target") from err
+        # Mã bài đúng nhưng chưa biết địa chỉ cho loa: báo đúng chỗ phải cấu hình, đừng đổ cho mã bài.
+        khoa_loi = "public_base_url_required" if str(err) == "public_base_url_required" else "invalid_target"
+        raise _validation_error(khoa_loi) from err
     except YouTubePlayerApiError as err:
         raise _validation_error("playback_error") from err
     if not stream.get("stream_url"):
@@ -575,14 +579,20 @@ async def async_skip(
             hass, entry, session, item, giu_phien_khi_loi=giu_phien_khi_loi)
 
 
+def _phien_hien_tai(entry, session: dict) -> dict:
+    """Bản MỚI NHẤT của phiên: trong lúc chờ, loa có thể đã bị gỡ (điện thoại cast tới). Phiên không còn thì báo lỗi."""
+    data = entry.runtime_data.data
+    if not (isinstance(data, dict) and isinstance(data.get("sessions"), list) and session.get("session_id")):
+        return session
+    if (moi := find_session(data, session["session_id"])) is None:
+        raise _validation_error("session_not_found")
+    return moi
+
+
 async def async_play_queue_next(hass: HomeAssistant, entry, session: dict) -> dict:
     """Play the next song of the Queue on its speakers."""
     async with _khoa_chuyen_bai(hass, entry):
-        # Chờ khoá có thể mất vài giây: phiên đã bị gỡ hết loa trong lúc đó (điện thoại cast tới) thì thôi, không phát đè.
-        data = entry.runtime_data.data
-        if (isinstance(data, dict) and isinstance(data.get("sessions"), list) and session.get("session_id")
-                and find_session(data, session["session_id"]) is None):
-            raise _validation_error("session_not_found")
+        session = _phien_hien_tai(entry, session)           # chờ khoá có thể mất vài giây
         queue_key = session_queue_key(session)
         if not queue_key:
             outputs = list(session.get("output_entity_ids") or [])
@@ -593,6 +603,7 @@ async def async_play_queue_next(hass: HomeAssistant, entry, session: dict) -> di
         item = await get_queue_store(hass).async_advance(queue_key)
         if item is None:
             raise _validation_error("queue_end")
+        session = _phien_hien_tai(entry, session)           # lấy bài cũng phải chờ
         res = await _async_play_session_item(hass, entry, session, item)
         if res and res.get("session_id"):
             attach_session_queue(res["session_id"], queue_key)
@@ -687,16 +698,31 @@ async def async_remove_players(hass: HomeAssistant, entry, entity_ids: list[str]
     await entry.runtime_data.async_refresh()
 
 
+def _khoa_nhuong_loa(hass: HomeAssistant, entry) -> asyncio.Lock:
+    """Giữ trong lúc yêu cầu gỡ loa đang đi tới máy phát."""
+    return hass.data.setdefault(f"{DOMAIN}_khoa_nhuong_loa", {}).setdefault(entry.entry_id, asyncio.Lock())
+
+
+async def async_cho_nhuong_xong(hass: HomeAssistant, entry) -> None:
+    """Gọi sau khi đánh dấu loa trong ``lenh_cua_minh`` và TRƯỚC khi ghi phiên. Máy phát dùng lại mã phiên nên yêu cầu gỡ loa
+    tới sau sẽ xoá phiên vừa tạo. Yêu cầu đang đi thì chờ xong; yêu cầu chưa đi sẽ thấy dấu và tự thôi."""
+    async with _khoa_nhuong_loa(hass, entry):
+        pass
+
+
 async def async_nhuong_loa(hass: HomeAssistant, entry, entity_id: str) -> None:
     """Gỡ một loa đang phát nguồn NGOÀI (điện thoại cast) khỏi các phiên, KHÔNG gửi lệnh dừng: loa đang phát nhạc của người khác."""
     client = entry.runtime_data.client
     doi = False
     try:
-        for session in active_sessions(entry.runtime_data.data):
-            outputs = list(session.get("output_entity_ids") or [])
-            if entity_id in outputs and session.get("session_id"):
-                await client.async_set_session_outputs(session["session_id"], [e for e in outputs if e != entity_id])
-                doi = True
+        async with _khoa_nhuong_loa(hass, entry):
+            for session in active_sessions(entry.runtime_data.data):
+                if lenh_cua_minh.vua_gianh_loa(entity_id):
+                    break                       # vừa có người chọn bài cho loa này: loa đã thuộc phiên mới
+                outputs = list(session.get("output_entity_ids") or [])
+                if entity_id in outputs and session.get("session_id"):
+                    await client.async_set_session_outputs(session["session_id"], [e for e in outputs if e != entity_id])
+                    doi = True
     except YouTubePlayerApiError as error:
         raise _validation_error("playback_error") from error
     if doi:

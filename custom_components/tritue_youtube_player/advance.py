@@ -146,7 +146,8 @@ class SessionAutoAdvance:
     @callback
     def _async_sessions_changed(self) -> None:
         leads = {lead for session in self._sessions() if (lead := self._lead_speaker(session))}
-        watched = frozenset(leads)
+        # Loa phụ chỉ theo dõi để biết điện thoại cast tới; hết bài vẫn chỉ xét loa dẫn.
+        watched = frozenset(leads.union(*(s.get("output_entity_ids") or [] for s in self._sessions())))
         if watched != self._watched:
             if self._unsub_states:
                 self._unsub_states()
@@ -162,6 +163,9 @@ class SessionAutoAdvance:
             lead = self._lead_speaker(session)
             if lead and (state := self.hass.states.get(lead)):
                 self._observe(session, lead, state.state, dict(state.attributes))
+            for entity_id in session.get("output_entity_ids") or []:
+                if entity_id != lead and (state := self.hass.states.get(entity_id)):
+                    self._nhuong_neu_cast(session, entity_id, state.state, state.attributes)
 
     @callback
     def _async_state_changed(self, event: Event[EventStateChangedData]) -> None:
@@ -173,17 +177,25 @@ class SessionAutoAdvance:
                 self._observe(
                     session, new_state.entity_id, new_state.state, dict(new_state.attributes), new_state.context
                 )
+            elif new_state.entity_id in (session.get("output_entity_ids") or []):
+                self._nhuong_neu_cast(session, new_state.entity_id, new_state.state, new_state.attributes)
+
+    @callback
+    def _nhuong_neu_cast(self, session: dict[str, Any], entity_id: str, state: str, attributes: Any) -> bool:
+        """Điện thoại đang cast ra loa này (R1 khai ``nguon_ngoai``): loa không còn thuộc phiên. True = đang cast, khỏi xét tiếp."""
+        if not attributes.get("nguon_ngoai") or state in FINISHED_STATES:
+            return False
+        # Home Assistant vừa gửi bài mới, loa còn báo nhạc cast cũ: chưa kết luận gì.
+        if not lenh_cua_minh.vua_gianh_loa(entity_id):
+            self.hass.async_create_task(self._async_nhuong_loa(session, entity_id), eager_start=False)
+        return True
 
     @callback
     def _observe(
         self, session: dict[str, Any], entity_id: str, state: str, attributes: dict[str, Any], context: Any = None
     ) -> None:
-        if attributes.get("nguon_ngoai") and state not in FINISHED_STATES:
-            if lenh_cua_minh.con_lai_giay(entity_id) > 0:
-                return              # Home Assistant vừa gửi bài mới, loa còn báo nhạc cast cũ: chưa kết luận gì
-            # Điện thoại đang cast ra loa này (R1 khai): loa không còn thuộc phiên. Không coi là TTS chen ngang — nếu không, cast
-            # xong thì bài cũ tự phát lại và giành loa (27/12/2026).
-            self.hass.async_create_task(self._async_nhuong_loa(session, entity_id), eager_start=False)
+        # Không coi nhạc cast là TTS chen ngang — nếu không, cast xong thì bài cũ tự phát lại và giành loa (27/12/2026).
+        if self._nhuong_neu_cast(session, entity_id, state, attributes):
             return
         tracker = self._trackers.setdefault(self._track_key(session, entity_id), {})
         now = dt_util.utcnow()
