@@ -215,6 +215,7 @@ class SessionAutoAdvance:
         if "chen_tu" in tracker:
             return
         dang_phat_truoc = bool(tracker.get("seen_playing"))
+        dang_tam_dung = "tam_dung_vi_tri" in tracker         # đã Tạm dừng và chưa phát lại bài của phiên
         da_het = observe_track(tracker, state, attributes, now, session.get("item"))
         # Loa tự khai lý do idle (Cast, R1, loa camera) thì tin nó hơn là đoán bằng thời lượng bài.
         ly_do = (
@@ -225,6 +226,10 @@ class SessionAutoAdvance:
             tracker.pop("het_khong_ro", None)
             tracker.pop("dung_som", None)
             LOGGER.info("Session %s: %s về %s, lý do loa khai: %s", session.get("session_id"), entity_id, state, ly_do)
+            if dang_tam_dung and ly_do in (ly_do_idle.HET_BAI, ly_do_idle.LOI):
+                # Bài đang tạm dừng không thể tự hết: «hết» là của TTS vừa đọc, «lỗi» là loa khởi động lại / mất kết nối. Người dùng để
+                # tạm dừng thì giữ nguyên, chỉ nút Phát mới chạy tiếp (28/12/2026: TTS làm nhảy bài; loa tự khởi động lại 04:00 thì tự phát nhạc).
+                return
             if ly_do == ly_do_idle.HET_BAI:
                 da_het = True
             elif ly_do == ly_do_idle.LOI:
