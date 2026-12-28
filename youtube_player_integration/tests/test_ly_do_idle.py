@@ -137,6 +137,45 @@ class AdvanceTheoLyDoTests(unittest.TestCase):
         self._idle(335, None)                            # sát cuối bài → hết bài
         self._chi(advance=1)
 
+    def _thay(self, seconds, state, **attrs):
+        with patch.object(advance_mod.dt_util, "utcnow", return_value=T0 + timedelta(seconds=seconds)):
+            self.adv._observe(self.session, SPEAKER, state, {"supported_features": SEEK, **attrs}, None)
+
+    def test_tam_dung_roi_tts_doc_xong_khong_nhay_bai(self):
+        """28/12/2026, loa R1: tạm dừng, phát TTS; TTS xong loa khai «finished» (của TTS) thì bài kế tự phát."""
+        for luc_dung in (60, 235):                       # giữa bài và sát cuối bài
+            with self.subTest(luc_dung=luc_dung):
+                self.session = {**self.session, "session_id": f"s{luc_dung}"}
+                self._play(0)
+                self._thay(luc_dung, "paused", **self._attrs(0))
+                for t in (300, 400):                     # hai câu TTS liên tiếp
+                    self._thay(t, "playing", media_content_id="http://ha/api/tts_proxy/x.mp3")
+                    self._idle(t + 3, "finished")
+                self._chi(advance=0, resume=0, remove_speaker=0)
+
+    def test_tam_dung_qua_dem_loa_khoi_dong_lai_khong_tu_phat(self):
+        """Loa tự khởi động lại lúc 04:00 trong khi nhạc đang tạm dừng: «error» không phải luồng hỏng cần cứu."""
+        self._play(0)
+        self._thay(60, "paused", **self._attrs(0))
+        self._idle(6 * 3600, "error")
+        self._chi(advance=0, resume=0, remove_speaker=0)
+
+    def test_tam_dung_roi_bam_dung_van_go_loa(self):
+        self._play(0)
+        self._thay(60, "paused", **self._attrs(0))
+        self._idle(90, "stopped")
+        self._chi(remove_speaker=1, advance=0, resume=0)
+
+    def test_phat_tiep_sau_tam_dung_thi_het_bai_va_loi_xu_ly_nhu_cu(self):
+        for ly_do, ten in (("finished", "advance"), ("error", "resume")):
+            with self.subTest(ly_do=ly_do):
+                self.session = {**self.session, "session_id": f"s-{ly_do}"}
+                self._play(0)
+                self._thay(60, "paused", **self._attrs(0))
+                self._play(100)
+                self._idle(200, ly_do)
+                self._chi(**{ten: 1}, remove_speaker=0)
+
     def test_loa_dang_phat_roi_moi_doc_ly_do(self):
         """Loa chưa từng phát bài này mà idle thì không có gì để đọc, kể cả khi thuộc tính còn sót lý do cũ."""
         self._idle(5, "stopped")
