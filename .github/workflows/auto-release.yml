@@ -1,0 +1,92 @@
+name: Auto Release
+
+# Tự tăng số phiên bản (patch) của tích hợp khi main có mã tích hợp mới, rồi gọi «Release integration» để tạo GitHub Release
+# (HACS chỉ báo «có cập nhật» khi có Release). Giống Auto Release của kho assist-phicom-R1.
+#
+# - Chỉ tăng khi số đang ghi trong manifest.json ĐÃ phát hành và mã tích hợp khác bản đã phát hành đó. Gộp nhiều PR liền nhau
+#   cũng không sót: lượt chạy cuối so với bản phát hành gần nhất chứ không so với lần đẩy trước.
+# - PR đã tự nâng số thì số đó chưa phát hành: không tăng thêm, release.yml tự phát hành.
+# - Sửa README, test, workflow thì không ra bản mới. Commit có «[skip release]» bị bỏ qua.
+# - Gọi release.yml bằng workflow_dispatch vì push do GITHUB_TOKEN gây ra không tự kích hoạt workflow khác.
+# - Chỉ lo phần tích hợp. Máy phát (add-on) vẫn nâng số tay trong youtube_player/config.yaml.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - custom_components/**
+      - .github/workflows/auto-release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    name: Tăng phiên bản + gọi Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      !contains(github.event.head_commit.message, '[skip release]')
+    env:
+      TICH_HOP: custom_components/tritue_youtube_player
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Quyết định có tăng số không
+        id: quyet
+        run: |
+          set -euo pipefail
+          CU="v$(python3 -c "import json; print(json.load(open('$TICH_HOP/manifest.json'))['version'])")"
+          tang=0
+          if ! git rev-parse -q --verify "refs/tags/$CU" >/dev/null; then
+            echo "::notice::$CU chưa phát hành: release.yml sẽ phát hành số này, không tăng thêm."
+          elif git diff --quiet "$CU" HEAD -- "$TICH_HOP"; then
+            echo "::notice::Mã tích hợp không đổi so với $CU: không có gì để phát hành."
+          else
+            tang=1
+          fi
+          echo "tang=$tang" >> "$GITHUB_OUTPUT"
+
+      - name: Tăng patch trong manifest.json, README và đẩy lên main
+        if: steps.quyet.outputs.tang == '1'
+        run: |
+          set -euo pipefail
+          MOI=$(python3 - <<'PY'
+          import os, re
+          def sua(tep, mau, thay):
+              chu = open(tep, encoding="utf-8").read()
+              chu, n = re.subn(mau, thay, chu, count=1)
+              if n != 1:
+                  raise SystemExit(f"{tep}: không thấy chỗ ghi số phiên bản")
+              open(tep, "w", encoding="utf-8").write(chu)
+          moi = []
+          def tang(m):
+              moi.append(f"{m[2]}.{m[3]}.{int(m[4]) + 1}")
+              return m[1] + moi[0] + m[5]
+          sua(os.environ["TICH_HOP"] + "/manifest.json", r'("version"\s*:\s*")(\d+)\.(\d+)\.(\d+)(")', tang)
+          sua("README.md", r"(tích hợp \*\*)\d+\.\d+\.\d+(\*\*)", lambda m: m[1] + moi[0] + m[2])
+          print(moi[0])
+          PY
+          )
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$TICH_HOP/manifest.json" README.md
+          git commit -m "release: v${MOI}"
+          git push origin HEAD:main
+
+      - name: Gọi Release integration cho commit vừa tăng số
+        if: steps.quyet.outputs.tang == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release.yml --ref main

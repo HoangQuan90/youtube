@@ -693,9 +693,11 @@ class MediaExtraTitleTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ManifestVersionTests(unittest.TestCase):
-    def test_manifest_version_is_0_28_10(self):
-        manifest = json.loads((COMPONENT_DIR / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "0.28.14")
+    def test_manifest_and_readme_carry_the_same_version(self):
+        # The version is raised by auto-release.yml, so it is never written in a test.
+        version = json.loads((COMPONENT_DIR / "manifest.json").read_text(encoding="utf-8"))["version"]
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+        self.assertIn(f"tích hợp **{version}**", (COMPONENT_DIR.parents[1] / "README.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

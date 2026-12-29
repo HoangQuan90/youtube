@@ -3,7 +3,8 @@ name: Release integration
 # HACS shows a version number and offers an update only for GitHub releases; without
 # any it tracks bare commits and never says "update available" (owner 15/09/2026:
 # "Hacs không báo cập nhập do không có thay đổi phiên bản"). Every new version in the
-# integration's manifest gets its release, with the notes of that CHANGELOG section.
+# integration's manifest gets its release, with the notes of that CHANGELOG section, or
+# the commit titles since the previous release when auto-release.yml raised the version.
 
 on:
   push:
@@ -23,16 +24,25 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Read version and changelog notes
         id: info
         run: |
           python3 - <<'PY'
-          import json, os, re
+          import json, os, re, subprocess
           version = json.load(open("custom_components/tritue_youtube_player/manifest.json"))["version"]
           changelog = open("youtube_player_integration/CHANGELOG.md", encoding="utf-8").read()
           match = re.search(rf"^## {re.escape(version)}\b.*?$(.*?)(?=^## |\Z)", changelog, re.M | re.S)
-          notes = match.group(1).strip() if match else f"TriTue YouTube Player {version}"
+          if match:
+              notes = match.group(1).strip()
+          else:
+              def git(*a):
+                  return subprocess.run(["git", *a], capture_output=True, text=True).stdout.strip()
+              prev = git("describe", "--tags", "--abbrev=0", "HEAD^")
+              notes = git("log", "--no-merges", "--format=- %s", "--invert-grep", "--grep=^release: v", f"{prev}..HEAD" if prev else "HEAD")
+              notes = notes or f"TriTue YouTube Player {version}"
           open("release-notes.md", "w", encoding="utf-8").write(notes + "\n")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"version={version}\n")
